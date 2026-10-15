@@ -1,0 +1,15 @@
+# IDE files
+.idea/
+*.iml
+
+# Build files
+target/
+build/
+.gradle/
+
+# Log files
+*.log
+hs_err_pid*.log
+
+# Uploads
+**/uploads/
