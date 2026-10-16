@@ -450,3 +450,424 @@ INSERT INTO `midwife_notification` (`notification_id`, `created_at`, `dedupe_key
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `midwife_profile`
+--
+
+DROP TABLE IF EXISTS `midwife_profile`;
+CREATE TABLE IF NOT EXISTS `midwife_profile` (
+  `midwife_id` int NOT NULL AUTO_INCREMENT,
+  `user_id` int NOT NULL,
+  PRIMARY KEY (`midwife_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `mother_assignment`
+--
+
+DROP TABLE IF EXISTS `mother_assignment`;
+CREATE TABLE IF NOT EXISTS `mother_assignment` (
+  `assignment_id` int NOT NULL AUTO_INCREMENT,
+  `assigned_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `midwife_id` int NOT NULL,
+  `mother_id` int NOT NULL,
+  `status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`assignment_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `mother_assignment`
+--
+
+INSERT INTO `mother_assignment` (`assignment_id`, `assigned_date`, `midwife_id`, `mother_id`, `status`) VALUES
+(1, '2026-12-02', 4, 1, 'Active'),
+(2, '2026-12-02', 4, 2, 'Active'),
+(3, '2026-06-05', 2, 3, 'Active'),
+(4, '2026-12-02', 4, 4, 'Active'),
+(5, '2026-12-02', 4, 8, 'Active'),
+(6, '2026-12-04', 3, 7, 'Active');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `notification`
+--
+
+DROP TABLE IF EXISTS `notification`;
+CREATE TABLE IF NOT EXISTS `notification` (
+  `notification_id` int NOT NULL AUTO_INCREMENT,
+  `created_at` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `is_read` bit(1) DEFAULT NULL,
+  `message` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `mother_id` int NOT NULL,
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`notification_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=23 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `notification`
+--
+
+INSERT INTO `notification` (`notification_id`, `created_at`, `is_read`, `message`, `mother_id`, `title`, `type`) VALUES
+(1, '2026-10-01 11:47:40', b'0', 'Your routine 24-week scan with Dr. Anoma Wijesinghe is scheduled for today at 09:30 AM.', 1, 'Clinic Appointment Reminder', 'Appointment'),
+(2, '2026-10-01 11:47:40', b'0', 'Please remember to record your morning and evening blood pressure and bring your log book to today\'s appointment.', 2, 'High BP Advisory', 'Urgent Alert'),
+(3, '2026-10-01 11:47:40', b'0', 'Join our free interactive prenatal breathing and newborn care workshop this Saturday at 10:00 AM.', 0, 'Maternity Care Workshop', 'Broadcast'),
+(4, '2026-10-29 19:23', b'0', 'Immediate blood pressure and fetal well-being evaluation requested for Sachini Silva. PHM Nirmala Bandara notified.', 2, 'URGENT CLINICAL ALERT: Sachini Silva', 'Urgent Alert'),
+(5, '2026-10-30 10:18', b'0', 'Immediate blood pressure and fetal well-being evaluation requested for Sachini Silva. PHM Nirmala Bandara notified.', 2, 'URGENT CLINICAL ALERT: Sachini Silva', 'Urgent Alert'),
+(6, '2026-11-30 15:39', b'0', 'Your appointment with Dr. Kanishka Jayawardena is scheduled for 2026-12-17 at 16:00.', 7, 'Appointment Booked', 'APPOINTMENT'),
+(7, '2026-11-30 15:40', b'0', 'Scheduled appointment reminder for 2026-11-30 at 15:40', 7, 'MotherCare+ APPOINTMENT Reminder', 'APPOINTMENT'),
+(8, '2026-11-30 15:41', b'0', 'Your appointment with Chathushka De silva is scheduled for 2026-12-30 at 18:15.', 7, 'Appointment Booked', 'APPOINTMENT'),
+(9, '2026-11-30 15:51', b'1', 'Your doctor prescribed: Folic Acid. Please check your Medication schedule.', 7, 'New Daily Medication Prescribed', 'MEDICATION'),
+(10, '2026-12-01 17:58', b'0', 'Vaccination: asnsbdhjbdh (Scheduled) - Date: 2026-12-24', 1, 'Vaccination Scheduled', 'VACCINATION'),
+(11, '2026-12-01 19:37', b'0', 'Vaccination: htuyu (Scheduled) - Date: 2026-12-18', 8, 'Vaccination Scheduled', 'VACCINATION'),
+(12, '2026-12-01 19:38', b'0', 'Your appointment with Chathushka De silva is scheduled for 2026-12-31 at 12:30.', 8, 'Appointment Booked', 'APPOINTMENT'),
+(13, '2026-12-01 19:43', b'0', 'Scheduled checkup reminder for 2026-12-01 at 19:43', 8, 'MotherCare+ CHECKUP Reminder', 'CHECKUP'),
+(14, '2026-12-02 16:36', b'0', 'Saman Kumari: hsusb', 8, 'New Pregnancy Care Advice', 'HEALTH_ADVICE'),
+(15, '2026-12-02 19:18', b'1', 'Midwife home visit logged for 2026-12-09. Advice: bshsbsb', 8, 'Home Visit Recorded', 'HOME_VISIT'),
+(16, '2026-12-02 19:56', b'0', 'Your appointment with Dr. Anoma Wijesinghe is scheduled for 2026-12-25 at 16:30.', 8, 'Appointment Booked', 'APPOINTMENT'),
+(17, '2026-12-02 19:57', b'0', 'Your appointment with Dr. Anoma Wijesinghe on 2026-12-25 at 16:30 is now Confirmed.', 8, 'Appointment Confirmed', 'APPOINTMENT'),
+(18, '2026-12-02 19:57', b'0', 'Your doctor prescribed: Folic Acid, Ferrous Sulfate (Iron), Vitamin C. Please check your Medication schedule.', 8, 'New Daily Medication Prescribed', 'MEDICATION'),
+(19, '2026-12-02 20:02', b'0', 'Vaccination: Tetanus Toxoid (Scheduled) - Date: 2027-01-10', 8, 'Vaccination Scheduled', 'VACCINATION'),
+(20, '2026-12-02 20:03', b'0', 'Immediate blood pressure and fetal well-being evaluation requested for Sachini Silva. PHM Sammani Nisansala notified.', 2, 'URGENT CLINICAL ALERT: Sachini Silva', 'Urgent Alert'),
+(21, '2026-12-04 10:13', b'0', 'Vaccination: test (Scheduled) - Date: 2026-12-04', 7, 'Vaccination Scheduled', 'VACCINATION'),
+(22, '2026-12-11 13:40', b'0', 'Your appointment with Dr. Anoma Wijesinghe on 2026-10-01 at 11:00 AM is now Confirmed.', 2, 'Appointment Confirmed', 'APPOINTMENT');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `nutrition_guide`
+--
+
+DROP TABLE IF EXISTS `nutrition_guide`;
+CREATE TABLE IF NOT EXISTS `nutrition_guide` (
+  `nutrition_id` int NOT NULL AUTO_INCREMENT,
+  `admin_id` int NOT NULL,
+  `created_at` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `image_url` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`nutrition_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `nutrition_guide`
+--
+
+INSERT INTO `nutrition_guide` (`nutrition_id`, `admin_id`, `created_at`, `description`, `image_url`, `title`) VALUES
+(1, 1, '2026-10-01 11:47:40', 'Include spinach, lentils, chickpeas, lean poultry, beetroot, and fortified oats in your meals. Pair iron-rich meals with Vitamin C (oranges, bell peppers) to boost absorption.', 'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=400', 'Iron & Folate Rich Superfoods for Healthy Hemoglobin'),
+(2, 1, '2026-10-01 11:47:40', 'Distribute carbohydrates evenly across 3 meals and 2 snacks. Choose low-glycemic carbs like brown basmati, quinoa, and legumes paired with lean protein and fiber to avoid blood sugar spikes.', 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=400', 'Gestational Diabetes Meal Planning: Balancing Carbs & Proteins');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `password_reset_token`
+--
+
+DROP TABLE IF EXISTS `password_reset_token`;
+CREATE TABLE IF NOT EXISTS `password_reset_token` (
+  `token_id` int NOT NULL AUTO_INCREMENT,
+  `attempts` int NOT NULL,
+  `created_at` datetime(6) NOT NULL,
+  `email` varchar(255) NOT NULL,
+  `expires_at` datetime(6) NOT NULL,
+  `otp_hash` varchar(255) NOT NULL,
+  `used` bit(1) NOT NULL,
+  PRIMARY KEY (`token_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+--
+-- Dumping data for table `password_reset_token`
+--
+
+INSERT INTO `password_reset_token` (`token_id`, `attempts`, `created_at`, `email`, `expires_at`, `otp_hash`, `used`) VALUES
+(1, 0, '2026-12-02 14:40:17.471696', 'dilani@gmail.com', '2026-12-02 14:55:17.471696', '$2a$10$MBymYXSje895EpEyfBUNyOr1wiQbTA0Oug0fZmtKhHOEChFIZ/Wi6', b'1'),
+(2, 0, '2026-12-02 14:40:19.026471', 'dilani@gmail.com', '2026-12-02 14:55:19.026471', '$2a$10$YvcDNyKXiRJ.uQ.Xjk4ZZes2zdgZAFoOKQ.c95l9iKNp1fyYR4Ix6', b'1'),
+(3, 0, '2026-12-02 16:40:43.387247', 'rithmirasara30@gmail.com', '2026-12-02 16:55:43.387247', '$2a$10$nI1MqtrYLzh1cdDG2kLHeuy92k.gmG4uVfizJTFelwUVGksph0Vy2', b'1'),
+(4, 0, '2026-12-02 16:40:47.838559', 'rithmirasara30@gmail.com', '2026-12-02 16:55:47.838559', '$2a$10$1PQR4voHGHjjedmK8GxXwuUV5YUP0Td6HEL66jEz4fl.q7bXZXQ1u', b'0'),
+(5, 0, '2026-12-11 23:30:41.981802', 'doctor2@mothercare.lk', '2026-12-11 23:45:41.981802', '$2a$10$zqorhQwBhXHmhtboiuGTvuHSX7/RmlNmXC3Qbfd5LAktmcpiDCmeG', b'1'),
+(6, 0, '2026-12-11 23:31:41.557341', 'doctor2@mothercare.lk', '2026-12-11 23:46:41.557341', '$2a$10$B2e.1y07ri4xiANr0aHh1.sW3Jz2h0Z22fg3HAhKdqPa8uirQ68ie', b'1'),
+(7, 0, '2026-12-11 23:31:47.090761', 'doctor2@mothercare.lk', '2026-12-11 23:46:47.090761', '$2a$10$rq87.aKu1Jac/w5cTHZs5.fEFDhUSn9yLVqt1QVlBePmiyIPCOCy6', b'0');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `pregnancy`
+--
+
+DROP TABLE IF EXISTS `pregnancy`;
+CREATE TABLE IF NOT EXISTS `pregnancy` (
+  `pregnancy_id` int NOT NULL AUTO_INCREMENT,
+  `current_week` int DEFAULT NULL,
+  `due_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `mother_id` int NOT NULL,
+  `start_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`pregnancy_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `pregnancy`
+--
+
+INSERT INTO `pregnancy` (`pregnancy_id`, `current_week`, `due_date`, `mother_id`, `start_date`, `status`) VALUES
+(1, 24, '2026-11-20', 1, '2026-04-10', 'Active'),
+(2, 32, '2026-10-15', 2, '2026-02-15', 'High Risk'),
+(3, 16, '2027-01-30', 3, '2026-06-01', 'Active'),
+(4, 36, '2026-10-05', 4, '2026-01-18', 'High Risk'),
+(5, 23, '2027-09-29', 6, '2026-11-30', 'Active'),
+(6, 23, '2026-11-30', 7, '2026-11-30', 'Active'),
+(7, 12, '2027-06-01', 8, '2026-12-01', 'Active'),
+(8, 1, '2026-12-11', 9, '2026-12-11', 'Active'),
+(9, 1, '2026-12-11', 10, '2026-12-11', 'Active');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `pregnancy_progress`
+--
+
+DROP TABLE IF EXISTS `pregnancy_progress`;
+CREATE TABLE IF NOT EXISTS `pregnancy_progress` (
+  `progress_id` int NOT NULL AUTO_INCREMENT,
+  `blood_pressure` varchar(255) DEFAULT NULL,
+  `blood_sugar` double DEFAULT NULL,
+  `created_at` varchar(255) DEFAULT NULL,
+  `midwife_id` int NOT NULL,
+  `mother_id` int NOT NULL,
+  `observations` varchar(1000) DEFAULT NULL,
+  `pregnancy_id` int NOT NULL,
+  `recorded_date` varchar(255) NOT NULL,
+  `status` varchar(255) DEFAULT NULL,
+  `week_number` int NOT NULL,
+  `weight` double DEFAULT NULL,
+  PRIMARY KEY (`progress_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `pregnant_mother`
+--
+
+DROP TABLE IF EXISTS `pregnant_mother`;
+CREATE TABLE IF NOT EXISTS `pregnant_mother` (
+  `mother_id` int NOT NULL AUTO_INCREMENT,
+  `address` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `date_of_birth` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `password` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `phone` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `registered_at` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `user_id` int DEFAULT NULL,
+  `blood_group` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `nic` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `photo_url` longtext COLLATE utf8mb4_unicode_ci,
+  PRIMARY KEY (`mother_id`),
+  UNIQUE KEY `UK_gcdf9rbjgcemarhj8c8i27tns` (`email`),
+  UNIQUE KEY `UK_geffmglpapp5xch6dplsdxybv` (`user_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `pregnant_mother`
+--
+
+INSERT INTO `pregnant_mother` (`mother_id`, `address`, `date_of_birth`, `email`, `name`, `password`, `phone`, `registered_at`, `user_id`, `blood_group`, `nic`, `photo_url`) VALUES
+(1, '142/A, Galle Road, Colombo 03', '1994-08-14', 'dilani@gmail.com', 'Dilani Kumari', '$2a$10$eT2R5frRUmbEYrGb2Hgq8uJ/qVpip7Zd6oxLbf2itCK87AoOYXLaS', '0712233445', '2026-10-01 11:47:40', 6, NULL, NULL, NULL),
+(2, '58, High Level Road, Nugegoda', '1992-03-22', 'sachini@gmail.com', 'Sachini Silva', '$2a$10$NLoAPwO3TO9jbb.1lasXBuVmAILZrWkVvq/nXDGOjyvf6F8Bn2l3W', '0723344556', '2026-10-01 11:47:40', 7, NULL, NULL, NULL),
+(3, '22/1, Temple Road, Maharagama', '1996-11-05', 'kavindi@gmail.com', 'Kavindi Perera', '$2a$10$NLoAPwO3TO9jbb.1lasXBuVmAILZrWkVvq/nXDGOjyvf6F8Bn2l3W', '0774455667', '2026-10-01 11:47:40', 8, NULL, NULL, NULL),
+(4, '89, Kandy Road, Kiribathgoda', '1993-05-19', 'hiruni@gmail.com', 'Hiruni De Silva', '$2a$10$NLoAPwO3TO9jbb.1lasXBuVmAILZrWkVvq/nXDGOjyvf6F8Bn2l3W', '0785566778', '2026-10-01 11:47:40', 9, NULL, NULL, NULL),
+(7, '112A,Rajjawaththa Road,', '2026-11-30', 'welcomechathushka1@gmail.com', 'chathushka sandeep', '$2a$10$t0u6z5qQzfrRluE9Tpx8xuKoNxj5b1o2DRt5zyk1pEAanfH1BUeLe', '23455', '2026-11-30 14:07:27', 13, NULL, NULL, NULL),
+(8, 'Balapitiya', '2004-06-06', 'rithmirasara30@gmail.com', 'Rithmi Rasara', '$2a$10$J83pkleoSlVVDfKM..D7IuBIkuGVp3qJAGEa//l5KL1sIHkcFvP2C', '0760337685', '2026-12-01', 14, NULL, NULL, NULL);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `prescription`
+--
+
+DROP TABLE IF EXISTS `prescription`;
+CREATE TABLE IF NOT EXISTS `prescription` (
+  `prescription_id` int NOT NULL AUTO_INCREMENT,
+  `diagnosis_id` int NOT NULL,
+  `dosage` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `duration` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `frequency` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `medicine_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`prescription_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `prescription`
+--
+
+INSERT INTO `prescription` (`prescription_id`, `diagnosis_id`, `dosage`, `duration`, `frequency`, `medicine_name`) VALUES
+(1, 1, '1 tablet', '14 days', 'Twice daily after meals', 'Labetalol 100mg'),
+(2, 1, '1 capsule', '30 days', 'Once daily in the morning', 'Pregnancy Multivitamin + Folate'),
+(3, 1, '1 tablet', '30 days', 'Once daily with food', 'Calcium Carbonate 500mg'),
+(4, 2, '200mg', '30 days', 'Once daily with orange juice', 'Ferrous Sulfate (Iron)'),
+(5, 2, '500mg', '30 days', 'Once daily after dinner', 'Calcium & Vitamin D3'),
+(6, 3, '5 mg', '30 days', 'Once daily (Morning)', 'Folic Acid'),
+(7, 4, '5 mg', '30 days', 'Once daily (Morning)', 'Folic Acid'),
+(8, 4, '200 mg', '60 days', 'Once daily with meals', 'Ferrous Sulfate (Iron)'),
+(9, 4, '100 mg', '30 days', 'Once daily', 'Vitamin C');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `reminder`
+--
+
+DROP TABLE IF EXISTS `reminder`;
+CREATE TABLE IF NOT EXISTS `reminder` (
+  `reminder_id` int NOT NULL AUTO_INCREMENT,
+  `mother_id` int NOT NULL,
+  `prescription_id` int DEFAULT NULL,
+  `reminder_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `reminder_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`reminder_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `reminder`
+--
+
+INSERT INTO `reminder` (`reminder_id`, `mother_id`, `prescription_id`, `reminder_date`, `reminder_time`, `status`, `type`) VALUES
+(1, 7, NULL, '2026-11-30', '15:05', 'COMPLETED', 'VACCINATION'),
+(2, 7, NULL, '2026-11-30', '15:12', 'PENDING', 'VACCINATION'),
+(3, 7, NULL, '2026-11-30', '15:40', 'PENDING', 'APPOINTMENT'),
+(4, 8, NULL, '2026-12-01', '19:43', 'COMPLETED', 'CHECKUP'),
+(5, 8, NULL, '2026-12-02', '20:17', 'PENDING', 'CHECKUP');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `symptom_report`
+--
+
+DROP TABLE IF EXISTS `symptom_report`;
+CREATE TABLE IF NOT EXISTS `symptom_report` (
+  `symptom_id` int NOT NULL AUTO_INCREMENT,
+  `created_at` varchar(255) DEFAULT NULL,
+  `description` varchar(1000) DEFAULT NULL,
+  `midwife_notes` varchar(500) DEFAULT NULL,
+  `mother_id` int NOT NULL,
+  `reported_date` varchar(255) NOT NULL,
+  `reviewed_at` varchar(255) DEFAULT NULL,
+  `reviewed_by_midwife_id` int DEFAULT NULL,
+  `severity` varchar(255) NOT NULL,
+  `status` varchar(255) DEFAULT NULL,
+  `symptom_name` varchar(255) NOT NULL,
+  PRIMARY KEY (`symptom_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+--
+-- Dumping data for table `symptom_report`
+--
+
+INSERT INTO `symptom_report` (`symptom_id`, `created_at`, `description`, `midwife_notes`, `mother_id`, `reported_date`, `reviewed_at`, `reviewed_by_midwife_id`, `severity`, `status`, `symptom_name`) VALUES
+(1, '2026-12-02 14:00', 'Ejusbshz jzbznuz hsvusn', NULL, 8, '2026-12-02', NULL, NULL, 'Mild', 'Submitted', 'Nausea / Vomiting'),
+(2, '2026-12-04 10:14', 'Test', NULL, 7, '2026-12-04', NULL, NULL, 'Mild', 'Submitted', 'Nausea / Vomiting');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `user`
+--
+
+DROP TABLE IF EXISTS `user`;
+CREATE TABLE IF NOT EXISTS `user` (
+  `user_id` int NOT NULL AUTO_INCREMENT,
+  `address` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `date_of_birth` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `password` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `phone` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `role` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`user_id`),
+  UNIQUE KEY `UK_ob8kqyqqgmefl0aco34akdtpe` (`email`)
+) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `user`
+--
+
+INSERT INTO `user` (`user_id`, `address`, `created_at`, `date_of_birth`, `email`, `name`, `password`, `phone`, `role`) VALUES
+(1, NULL, '2026-10-01 11:47:40', NULL, 'admin@mothercare.lk', 'Dr. Nimal Wickramasinghe (Admin)', '$2a$10$MzhNBPdNG59xu/WYuCNHKehUBiCVn0JvOD56MtnaK3oozzR4y2H6y', '0771234567', 'admin'),
+(2, NULL, '2026-10-01 11:47:40', NULL, 'doctor@mothercare.lk', 'Dr. Anoma Wijesinghe', '$2a$10$rMQCljXCs65on.gWc8T9w.nzHqwczK.qFaihjMbli6Iv016/eE6.K', '0772345678', 'doctor'),
+(3, NULL, '2026-10-01 11:47:40', NULL, 'doctor2@mothercare.lk', 'Dr. Kanishka Jayawardena', '$2a$10$rMQCljXCs65on.gWc8T9w.nzHqwczK.qFaihjMbli6Iv016/eE6.K', '0773456789', 'doctor'),
+(4, 'Colombo Central - Ward 4', '2026-10-01 11:47:40', NULL, 'midwife@mothercare.lk', 'Nirmala Bandara', '$2a$10$uFd5tvmcFGa./bshD90kBusSzHoJhag2iuz70xTCTeVkdInRmS1ee', '0714567890', 'midwife'),
+(5, 'Kandy Municipal - Zone B', '2026-10-01 11:47:40', NULL, 'midwife2@mothercare.lk', 'Kanthi Samarasinghe', '$2a$10$uFd5tvmcFGa./bshD90kBusSzHoJhag2iuz70xTCTeVkdInRmS1ee', '0715678901', 'midwife'),
+(6, '142/A, Galle Road, Colombo 03', '2026-10-01 11:47:40', '1994-08-14', 'dilani@gmail.com', 'Dilani Kumari', '$2a$10$eT2R5frRUmbEYrGb2Hgq8uJ/qVpip7Zd6oxLbf2itCK87AoOYXLaS', '0712233445', 'mother'),
+(7, '58, High Level Road, Nugegoda', '2026-10-01 11:47:40', '1992-03-22', 'sachini@gmail.com', 'Sachini Silva', '$2a$10$NLoAPwO3TO9jbb.1lasXBuVmAILZrWkVvq/nXDGOjyvf6F8Bn2l3W', '0723344556', 'mother'),
+(8, '22/1, Temple Road, Maharagama', '2026-10-01 11:47:40', '1996-11-05', 'kavindi@gmail.com', 'Kavindi Perera', '$2a$10$NLoAPwO3TO9jbb.1lasXBuVmAILZrWkVvq/nXDGOjyvf6F8Bn2l3W', '0774455667', 'mother'),
+(9, '89, Kandy Road, Kiribathgoda', '2026-10-01 11:47:40', '1993-05-19', 'hiruni@gmail.com', 'Hiruni De Silva', '$2a$10$NLoAPwO3TO9jbb.1lasXBuVmAILZrWkVvq/nXDGOjyvf6F8Bn2l3W', '0785566778', 'mother'),
+(10, 'asd', '2026-10-01 12:25:49', NULL, 'thusharisansala11@gmail.com', 'Thushari Sansala', '$2a$10$7QR.thXtJxWzCqTEMzp5uOg2kogLDeyp/fGl6071pnelbnFBSfvbG', '12345678', 'midwife'),
+(11, NULL, '2026-11-29 22:04:03', NULL, 'test@gmail.com', 'Chathushka De silva', '$2a$10$iD55ZnXs91YaFBUIxtrD4.1c3miVrMXY4IvEfWIc/FN4nEq2Tz4uS', '1234567890', 'doctor'),
+(13, '112A,Rajjawaththa Road,', '2026-11-30 14:07:27', '2026-11-30', 'welcomechathushka1@gmail.com', 'chathushka sandeep', '$2a$10$t0u6z5qQzfrRluE9Tpx8xuKoNxj5b1o2DRt5zyk1pEAanfH1BUeLe', '23455', 'mother'),
+(14, 'Balapitiya', '2026-12-01', '2004-06-06', 'rithmirasara30@gmail.com', 'Rithmi Rasara', '$2a$10$J83pkleoSlVVDfKM..D7IuBIkuGVp3qJAGEa//l5KL1sIHkcFvP2C', '0760337685\r\n', 'MOTHER'),
+(15, 'Galle', '2026-10-01 11:47:40', '1971-10-18', 'midwife3@mothercare.lk', 'Sammani Nisansala', '$2a$10$t19RaJa7Ie0FjxKIsSJuA.TBdJKLogrG6Cz5ceO7joE349aoUjkju', '0771234567', 'MIDWIFE');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `vaccination`
+--
+
+DROP TABLE IF EXISTS `vaccination`;
+CREATE TABLE IF NOT EXISTS `vaccination` (
+  `vaccination_id` int NOT NULL AUTO_INCREMENT,
+  `mother_id` int NOT NULL,
+  `next_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `vaccination_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `vaccine_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`vaccination_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `vaccination`
+--
+
+INSERT INTO `vaccination` (`vaccination_id`, `mother_id`, `next_date`, `status`, `vaccination_date`, `vaccine_name`) VALUES
+(1, 1, '2026-06-15', 'Completed', '2026-05-10', 'Tetanus Toxoid 1'),
+(2, 1, '2026-11-01', 'Completed', '2026-06-15', 'Tetanus Toxoid 2'),
+(3, 2, '2026-04-18', 'Completed', '2026-03-12', 'Tetanus Toxoid 1'),
+(4, 2, 'N/A', 'Completed', '2026-04-05', 'Influenza (Flu) Vaccine'),
+(5, 1, '2026-12-24', 'Scheduled', '2026-12-25', 'asnsbdhjbdh'),
+(6, 8, '2026-12-18', 'Scheduled', '2026-12-17', 'htuyu'),
+(7, 8, '2027-01-10', 'Scheduled', '2026-12-10', 'Tetanus Toxoid'),
+(8, 7, NULL, 'Scheduled', '2026-12-04', 'test');
+
+--
+-- Constraints for dumped tables
+--
+
+--
+-- Constraints for table `doctor`
+--
+ALTER TABLE `doctor`
+  ADD CONSTRAINT `FK9roto9ydtnjfkixvexq5vxyl5` FOREIGN KEY (`user_id`) REFERENCES `user` (`user_id`);
+
+--
+-- Constraints for table `midwife`
+--
+ALTER TABLE `midwife`
+  ADD CONSTRAINT `FK5ki6mjkdfinca1nikekh75kan` FOREIGN KEY (`user_id`) REFERENCES `user` (`user_id`);
+
+--
+-- Constraints for table `pregnant_mother`
+--
+ALTER TABLE `pregnant_mother`
+  ADD CONSTRAINT `FK4slyr9xlcdra04dis59iviaj1` FOREIGN KEY (`user_id`) REFERENCES `user` (`user_id`);
+COMMIT;
+
+/*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
+/*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
+/*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
