@@ -408,3 +408,409 @@ public class MidwifeService {
         return res;
     }
 
+    @Transactional
+    public Map<String, Object> addPregnancyProgress(int motherId, Map<String, Object> body) {
+        accessControlService.verifyMotherReadAccess(motherId);
+        Midwife midwife = resolveMidwife(null);
+        Pregnancy pregnancy = ensurePregnancy(motherId);
+
+        Integer week = parseInteger(body.get("weekNumber"));
+        if (week == null) week = parseInteger(body.get("currentWeek"));
+        if (week == null || week < 1 || week > 45) {
+            throw new IllegalArgumentException("Pregnancy week must be between 1 and 45");
+        }
+
+        String bloodPressure = body.get("bloodPressure") != null ? body.get("bloodPressure").toString().trim() : "";
+        Double weight = parseDouble(body.get("weight"));
+        Double bloodSugar = parseDouble(body.get("bloodSugar"));
+        String observations = body.get("observations") != null ? body.get("observations").toString().trim() : "";
+        String status = body.get("status") != null && !body.get("status").toString().trim().isEmpty()
+                ? body.get("status").toString().trim()
+                : (pregnancy.getStatus() != null ? pregnancy.getStatus() : "Active");
+        String dueDate = body.get("dueDate") != null ? body.get("dueDate").toString().trim() : "";
+        String recordedDate = body.get("recordedDate") != null && !body.get("recordedDate").toString().trim().isEmpty()
+                ? body.get("recordedDate").toString().trim()
+                : LocalDate.now().toString();
+
+        pregnancy.setCurrentWeek(week);
+        pregnancy.setStatus(status);
+        if (!dueDate.isEmpty()) {
+            pregnancy.setDueDate(dueDate);
+        }
+        pregnancyRepository.save(pregnancy);
+
+        PregnancyProgress progress = new PregnancyProgress();
+        progress.setPregnancyId(pregnancy.getPregnancyId());
+        progress.setMotherId(motherId);
+        progress.setMidwifeId(midwife.getMidwifeId());
+        progress.setWeekNumber(week);
+        progress.setBloodPressure(bloodPressure.isEmpty() ? null : bloodPressure);
+        progress.setWeight(weight);
+        progress.setBloodSugar(bloodSugar);
+        progress.setObservations(observations.isEmpty() ? null : observations);
+        progress.setStatus(status);
+        progress.setRecordedDate(recordedDate);
+        progress.setCreatedAt(LocalDateTime.now().format(TS_FMT));
+        PregnancyProgress saved = progressRepository.save(progress);
+
+        // Keep HealthRecord in sync so Mother Dashboard & Doctor Dossier see latest vitals
+        if (!bloodPressure.isEmpty() || weight != null || bloodSugar != null || !observations.isEmpty()) {
+            HealthRecord hr = new HealthRecord();
+            hr.setPregnancyId(pregnancy.getPregnancyId());
+            hr.setRecordDate(recordedDate);
+            hr.setBloodPressure(bloodPressure.isEmpty() ? null : bloodPressure);
+            hr.setWeight(weight);
+            hr.setBloodSugar(bloodSugar);
+            hr.setNotes(observations.isEmpty() ? ("Week " + week + " midwife check (" + status + ")") : observations);
+            healthRecordRepository.save(hr);
+        }
+
+        saveMotherNotification(
+                motherId,
+                "Pregnancy Progress Updated",
+                "Midwife " + midwife.getName() + " updated your pregnancy progress to Week " + week
+                        + (status.isEmpty() ? "" : " (" + status + ")") + ".",
+                "PREGNANCY_PROGRESS"
+        );
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("success", true);
+        res.put("message", "Pregnancy progress saved");
+        res.put("progress", saved);
+        return res;
+    }
+
+    @Transactional
+    public HomeVisit recordVisit(
+            int assignmentId,
+            String visitDate,
+            String visitTime,
+            String observations,
+            String healthInfo,
+            String advice,
+            String followUp,
+            String pregnancyProgress) {
+        MotherAssignment assignment = assignmentRepository.findById(assignmentId)
+                .orElseThrow(() -> new RuntimeException("Assignment not found: " + assignmentId));
+
+        if (accessControlService.hasRole("MIDWIFE")) {
+            Midwife current = accessControlService.resolveCurrentMidwife();
+            if (!assignment.getMidwifeId().equals(current.getMidwifeId())) {
+                throw new AccessDeniedException("You can only record visits for your assigned mothers");
+            }
+        }
+
+        HomeVisit visit = new HomeVisit();
+        visit.setAssignmentId(assignmentId);
+        visit.setVisitDate((visitDate != null && !visitDate.trim().isEmpty()) ? visitDate.trim() : LocalDate.now().toString());
+        visit.setVisitTime(visitTime != null ? visitTime.trim() : null);
+        visit.setObservations(observations != null ? observations.trim() : null);
+        visit.setHealthInfo(healthInfo != null ? healthInfo.trim() : null);
+        visit.setAdvice(advice != null ? advice.trim() : null);
+        visit.setFollowUp(followUp != null ? followUp.trim() : null);
+        visit.setPregnancyProgress(pregnancyProgress != null ? pregnancyProgress.trim() : null);
+        visit.setCreatedAt(LocalDateTime.now().format(TS_FMT));
+        HomeVisit saved = homeVisitRepository.save(visit);
+
+        saveMotherNotification(
+                assignment.getMotherId(),
+                "Home Visit Recorded",
+                "Midwife home visit logged for " + saved.getVisitDate()
+                        + (saved.getAdvice() != null && !saved.getAdvice().isEmpty() ? ". Advice: " + saved.getAdvice() : "."),
+                "HOME_VISIT"
+        );
+        return saved;
+    }
+
+    public List<Map<String, Object>> getVisitsForMidwife(Integer optionalMidwifeOrUserId) {
+        Midwife midwife = resolveMidwife(optionalMidwifeOrUserId);
+        List<MotherAssignment> assignments = assignmentRepository.findByMidwifeId(midwife.getMidwifeId());
+        if (assignments.isEmpty()) return Collections.emptyList();
+
+        Map<Integer, Integer> assignmentToMother = assignments.stream()
+                .collect(Collectors.toMap(MotherAssignment::getAssignmentId, MotherAssignment::getMotherId, (a, b) -> a));
+        Map<Integer, PregnantMother> motherMap = motherRepository.findAll().stream()
+                .collect(Collectors.toMap(PregnantMother::getMotherId, m -> m, (a, b) -> a));
+
+        List<Integer> assignmentIds = new ArrayList<>(assignmentToMother.keySet());
+        List<HomeVisit> visits = homeVisitRepository.findByAssignmentIdInOrderByVisitDateDescVisitIdDesc(assignmentIds);
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (HomeVisit v : visits) {
+            Integer motherId = assignmentToMother.get(v.getAssignmentId());
+            PregnantMother m = motherId != null ? motherMap.get(motherId) : null;
+            result.add(toVisitMap(v, motherId, m != null ? m.getName() : "Mother"));
+        }
+        return result;
+    }
+
+    public List<Map<String, Object>> getVisitsForMother(int motherId) {
+        accessControlService.verifyMotherReadAccess(motherId);
+        PregnantMother m = motherRepository.findById(motherId).orElse(null);
+        String name = m != null ? m.getName() : "Mother";
+        List<HomeVisit> visits = getVisitsForMotherEntities(motherId);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (HomeVisit v : visits) {
+            result.add(toVisitMap(v, motherId, name));
+        }
+        return result;
+    }
+
+    @Transactional
+    public HomeVisit updateVisit(int visitId, HomeVisit req) {
+        HomeVisit existing = homeVisitRepository.findById(visitId)
+                .orElseThrow(() -> new RuntimeException("Visit not found"));
+        MotherAssignment assignment = assignmentRepository.findById(existing.getAssignmentId())
+                .orElseThrow(() -> new RuntimeException("Assignment not found"));
+
+        if (accessControlService.hasRole("MIDWIFE")) {
+            Midwife current = accessControlService.resolveCurrentMidwife();
+            if (!assignment.getMidwifeId().equals(current.getMidwifeId())) {
+                throw new AccessDeniedException("You can only update your own home visits");
+            }
+        }
+
+        if (req.getVisitDate() != null) existing.setVisitDate(req.getVisitDate());
+        if (req.getVisitTime() != null) existing.setVisitTime(req.getVisitTime());
+        if (req.getObservations() != null) existing.setObservations(req.getObservations());
+        if (req.getHealthInfo() != null) existing.setHealthInfo(req.getHealthInfo());
+        if (req.getAdvice() != null) existing.setAdvice(req.getAdvice());
+        if (req.getFollowUp() != null) existing.setFollowUp(req.getFollowUp());
+        if (req.getPregnancyProgress() != null) existing.setPregnancyProgress(req.getPregnancyProgress());
+        return homeVisitRepository.save(existing);
+    }
+
+    public List<Map<String, Object>> getExpectedDeliveries(Integer optionalUserId) {
+        List<Map<String, Object>> patients = getAssignedPatients(optionalUserId);
+        patients.sort((a, b) -> {
+            String da = a.get("due_date") != null ? a.get("due_date").toString() : "9999-12-31";
+            String db = b.get("due_date") != null ? b.get("due_date").toString() : "9999-12-31";
+            return da.compareTo(db);
+        });
+        return patients;
+    }
+
+    @Transactional
+    public Pregnancy updateDeliveryInfo(int pregnancyId, Map<String, Object> body) {
+        Pregnancy pregnancy = pregnancyRepository.findById(pregnancyId)
+                .orElseThrow(() -> new RuntimeException("Pregnancy record not found"));
+        accessControlService.verifyMotherReadAccess(pregnancy.getMotherId());
+
+        if (body.get("dueDate") != null && !body.get("dueDate").toString().trim().isEmpty()) {
+            pregnancy.setDueDate(body.get("dueDate").toString().trim());
+        }
+        if (body.get("status") != null && !body.get("status").toString().trim().isEmpty()) {
+            pregnancy.setStatus(body.get("status").toString().trim());
+        }
+        Integer week = parseInteger(body.get("currentWeek"));
+        if (week != null && week >= 1 && week <= 45) {
+            pregnancy.setCurrentWeek(week);
+        }
+        Pregnancy saved = pregnancyRepository.save(pregnancy);
+
+        saveMotherNotification(
+                pregnancy.getMotherId(),
+                "Delivery Plan Updated",
+                "Your expected delivery date (" + (saved.getDueDate() != null ? saved.getDueDate() : "TBD")
+                        + ") and status (" + saved.getStatus() + ") were updated by your midwife.",
+                "DELIVERY"
+        );
+        return saved;
+    }
+
+    @Transactional
+    public HealthAdvice createHealthAdvice(Map<String, Object> body) {
+        Midwife midwife = resolveMidwife(null);
+        Integer motherId = parseInteger(body.get("motherId"));
+        String category = body.get("category") != null && !body.get("category").toString().trim().isEmpty()
+                ? body.get("category").toString().trim()
+                : "Pregnancy Care";
+        String title = body.get("title") != null ? body.get("title").toString().trim() : "";
+        String description = body.get("description") != null ? body.get("description").toString().trim() : "";
+
+        if (title.isEmpty()) {
+            throw new IllegalArgumentException("Advice title is required");
+        }
+        if (description.isEmpty()) {
+            throw new IllegalArgumentException("Advice description is required");
+        }
+
+        Integer targetMotherId = (motherId != null && motherId > 0) ? motherId : null;
+        String motherName = "All Assigned Mothers";
+        if (targetMotherId != null) {
+            accessControlService.verifyMotherReadAccess(targetMotherId);
+            PregnantMother m = motherRepository.findById(targetMotherId)
+                    .orElseThrow(() -> new RuntimeException("Mother not found: " + targetMotherId));
+            motherName = m.getName();
+        }
+
+        HealthAdvice advice = new HealthAdvice();
+        advice.setMidwifeId(midwife.getMidwifeId());
+        advice.setMidwifeName(midwife.getName());
+        advice.setMotherId(targetMotherId);
+        advice.setMotherName(motherName);
+        advice.setCategory(category);
+        advice.setTitle(title);
+        advice.setDescription(description);
+        advice.setCreatedAt(LocalDateTime.now().format(TS_FMT));
+        HealthAdvice saved = healthAdviceRepository.save(advice);
+
+        if (targetMotherId != null) {
+            saveMotherNotification(
+                    targetMotherId,
+                    "New " + category + " Advice",
+                    midwife.getName() + ": " + title,
+                    "HEALTH_ADVICE"
+            );
+        }
+        return saved;
+    }
+
+    public List<HealthAdvice> getMidwifeHealthAdvice(Integer motherId) {
+        Midwife midwife = resolveMidwife(null);
+        if (motherId != null && motherId > 0) {
+            accessControlService.verifyMotherReadAccess(motherId);
+            return healthAdviceRepository.findByMidwifeIdAndMotherIdOrderByAdviceIdDesc(midwife.getMidwifeId(), motherId);
+        }
+        return healthAdviceRepository.findByMidwifeIdOrderByAdviceIdDesc(midwife.getMidwifeId());
+    }
+
+    public List<HealthAdvice> getMotherHealthAdvice(int motherId) {
+        accessControlService.verifyMotherReadAccess(motherId);
+        return healthAdviceRepository.findByMotherIdOrMotherIdIsNullOrderByAdviceIdDesc(motherId);
+    }
+
+    public Map<String, Object> getHealthRecordsSummary(int motherId) {
+        accessControlService.verifyMotherReadAccess(motherId);
+        PregnantMother mother = motherRepository.findById(motherId)
+                .orElseThrow(() -> new RuntimeException("Mother not found: " + motherId));
+        Pregnancy pregnancy = ensurePregnancy(motherId);
+
+        List<HealthRecord> healthIndicators = healthRecordRepository
+                .findByPregnancyIdOrderByRecordDateDescHealthIdDesc(pregnancy.getPregnancyId());
+        List<PregnancyProgress> progressHistory = progressRepository
+                .findByMotherIdOrderByRecordedDateDescProgressIdDesc(motherId);
+        List<Map<String, Object>> homeVisits = getVisitsForMother(motherId);
+        List<MedicalReport> medicalReports = medicalReportRepository
+                .findByMotherIdOrderByUploadDateDescReportIdDesc(motherId);
+        List<SymptomReport> symptomReports = symptomReportRepository
+                .findByMotherIdOrderByReportedDateDescSymptomIdDesc(motherId);
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("motherId", mother.getMotherId());
+        res.put("motherName", mother.getName());
+        res.put("phone", mother.getPhone());
+        res.put("pregnancyId", pregnancy.getPregnancyId());
+        res.put("currentWeek", pregnancy.getCurrentWeek());
+        res.put("dueDate", pregnancy.getDueDate());
+        res.put("pregnancyStatus", pregnancy.getStatus());
+        res.put("healthIndicators", healthIndicators);
+        res.put("pregnancyProgress", progressHistory);
+        res.put("homeVisits", homeVisits);
+        res.put("medicalReports", medicalReports);
+        res.put("symptomReports", symptomReports);
+        return res;
+    }
+
+    public Map<String, Object> getMidwifeProfile() {
+        Midwife midwife = resolveMidwife(null);
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("midwifeId", midwife.getMidwifeId());
+        res.put("name", midwife.getName());
+        res.put("email", midwife.getEmail());
+        res.put("phone", midwife.getPhone());
+        res.put("area", midwife.getArea());
+        res.put("profileImage", midwife.getProfileImage());
+        return res;
+    }
+
+    @Transactional
+    public Map<String, Object> updateMidwifeProfile(Map<String, String> body) {
+        Midwife midwife = resolveMidwife(null);
+        if (body.get("name") != null && !body.get("name").trim().isEmpty()) {
+            midwife.setName(body.get("name").trim());
+        }
+        if (body.get("phone") != null) {
+            midwife.setPhone(body.get("phone").trim());
+        }
+        if (body.get("area") != null) {
+            midwife.setArea(body.get("area").trim());
+        }
+        if (body.containsKey("profileImage")) {
+            midwife.setProfileImage(body.get("profileImage"));
+        }
+        midwifeRepository.save(midwife);
+
+        if (midwife.getUser() != null) {
+            User u = midwife.getUser();
+            u.setName(midwife.getName());
+            u.setPhone(midwife.getPhone());
+            u.setAddress(midwife.getArea());
+            userRepository.save(u);
+        }
+        return getMidwifeProfile();
+    }
+
+    private List<HomeVisit> getVisitsForMotherEntities(int motherId) {
+        List<Integer> assignmentIds = new ArrayList<>();
+        assignmentRepository.findByMotherId(motherId).ifPresent(ma -> assignmentIds.add(ma.getAssignmentId()));
+        if (assignmentIds.isEmpty()) return Collections.emptyList();
+        return homeVisitRepository.findByAssignmentIdInOrderByVisitDateDescVisitIdDesc(assignmentIds);
+    }
+
+    private Map<String, Object> toVisitMap(HomeVisit v, Integer motherId, String motherName) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("visit_id", v.getVisitId());
+        m.put("assignment_id", v.getAssignmentId());
+        m.put("mother_id", motherId);
+        m.put("mother_name", motherName);
+        m.put("visit_date", v.getVisitDate());
+        m.put("visit_time", v.getVisitTime());
+        m.put("observations", v.getObservations());
+        m.put("health_info", v.getHealthInfo());
+        m.put("advice", v.getAdvice());
+        m.put("follow_up", v.getFollowUp());
+        m.put("pregnancy_progress", v.getPregnancyProgress());
+        m.put("created_at", v.getCreatedAt());
+        return m;
+    }
+
+    private Pregnancy ensurePregnancy(int motherId) {
+        return pregnancyRepository.findByMotherId(motherId).orElseGet(() -> {
+            Pregnancy created = new Pregnancy();
+            created.setMotherId(motherId);
+            created.setStartDate(LocalDate.now().toString());
+            created.setDueDate(LocalDate.now().plusMonths(6).toString());
+            created.setCurrentWeek(12);
+            created.setStatus("Active");
+            return pregnancyRepository.save(created);
+        });
+    }
+
+    private void saveMotherNotification(int motherId, String title, String message, String type) {
+        Notification n = new Notification();
+        n.setMotherId(motherId);
+        n.setTitle(title);
+        n.setMessage(message);
+        n.setType(type);
+        n.setCreatedAt(LocalDateTime.now().format(TS_FMT));
+        n.setIsRead(false);
+        notificationRepository.save(n);
+    }
+
+    private Integer parseInteger(Object obj) {
+        if (obj instanceof Number) return ((Number) obj).intValue();
+        if (obj != null) {
+            try { return Integer.parseInt(obj.toString().trim()); } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
+    private Double parseDouble(Object obj) {
+        if (obj instanceof Number) return ((Number) obj).doubleValue();
+        if (obj != null) {
+            try { return Double.parseDouble(obj.toString().trim()); } catch (Exception ignored) {}
+        }
+        return null;
+    }
+}
