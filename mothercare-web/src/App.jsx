@@ -1110,3 +1110,1181 @@ function HighRiskRadar({ setPage, setSelectedMother, onBack, isAdmin, user }) {
 /* ═══════════════════════════════════════════════════════════════════════════
    ADMIN MOTHERS DIRECTORY & MIDWIFE ALLOCATION
    ═══════════════════════════════════════════════════════════════════════════ */
+function AdminMothers({ setPage, setSelectedMother, onOpenNewMother, onBack, isAdmin, user, searchQuery }) {
+  const toast = useToast();
+  const refreshKey = React.useContext(RefreshContext);
+  const [data, setData] = useState([]);
+  const [midwives, setMidwives] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [assignModal, setAssignModal] = useState(null); // mother object
+  const [selectedMidwifeId, setSelectedMidwifeId] = useState('');
+  const [assignError, setAssignError] = useState('');
+  const [assigning, setAssigning] = useState(false);
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [localSearch, setLocalSearch] = useState('');
+  const [viewMother, setViewMother] = useState(null);
+  const [confirmDeleteMother, setConfirmDeleteMother] = useState(null);
+  const hasLoadedRef = useRef(false);
+
+  const load = useCallback(() => {
+    if (!hasLoadedRef.current) setLoading(true);
+    setLoadError('');
+    if (isAdmin) {
+      Promise.all([api.getMothers(), api.getMidwives()])
+        .then(([mList, midList]) => {
+          setData(Array.isArray(mList) ? mList : []);
+          setMidwives(Array.isArray(midList) ? midList : []);
+        })
+        .catch((err) => {
+          setLoadError(err?.message || 'Unable to load mothers directory.');
+          if (!hasLoadedRef.current) {
+            setData([]);
+            setMidwives([]);
+          }
+        })
+        .finally(() => {
+          hasLoadedRef.current = true;
+          setLoading(false);
+        });
+    } else {
+      api.doctorPatients(user?.doctor_id)
+        .then((mList) => {
+          setData(Array.isArray(mList) ? mList : []);
+        })
+        .catch((err) => {
+          setLoadError(err?.message || 'Unable to load assigned patients.');
+          if (!hasLoadedRef.current) setData([]);
+        })
+        .finally(() => {
+          hasLoadedRef.current = true;
+          setLoading(false);
+        });
+    }
+  }, [isAdmin, user?.doctor_id]);
+
+  useEffect(() => {
+    load();
+  }, [load, refreshKey]);
+
+  const handleAssignSave = async () => {
+    if (!selectedMidwifeId) {
+      setAssignError('Please select a Public Health Midwife.');
+      return;
+    }
+    setAssignError('');
+    setAssigning(true);
+    try {
+      await api.assignMidwife(assignModal.motherId, Number(selectedMidwifeId));
+      toast.success('Midwife Assigned', `Public Health Midwife assigned to ${assignModal.name}.`);
+      setAssignModal(null);
+      load();
+    } catch (e) {
+      toast.error('Assignment Failed', e?.message || 'Unable to assign midwife.');
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const handleDeleteMother = async () => {
+    if (!isAdmin || !confirmDeleteMother) return;
+    try {
+      await api.deleteMother(confirmDeleteMother.motherId);
+      toast.info('Mother Removed', `${confirmDeleteMother.name} has been removed from MotherCare+.`);
+      setConfirmDeleteMother(null);
+      load();
+    } catch (e) {
+      toast.error('Delete Failed', e.message || 'Unable to delete mother record.');
+    }
+  };
+
+  const q = (localSearch || searchQuery || '').toLowerCase();
+  const filteredData = data.filter((m) => {
+    const matchesQuery = !q ||
+      (m.name || '').toLowerCase().includes(q) ||
+      (m.phone || '').includes(q) ||
+      (m.address || '').toLowerCase().includes(q);
+    const status = m.pregnancyStatus || m.riskLevel || 'Active';
+    const matchesStatus = statusFilter === 'All' || status === statusFilter || (statusFilter === 'High Risk' && m.riskLevel === 'Critical');
+    return matchesQuery && matchesStatus;
+  });
+
+  return (
+    <>
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1><Users size={28} color="var(--rose-500)" /> {isAdmin ? 'Registered Mothers Directory' : 'My Assigned Patients'}</h1>
+          <p>Complete maternal database with gestation tracking and midwife assignments</p>
+        </div>
+        <div className="btn-group">
+          {onBack && (
+            <button className="btn-secondary" onClick={onBack}>
+              <ArrowLeft size={16} /> Back
+            </button>
+          )}
+          <button className="btn-primary" onClick={onOpenNewMother}>
+            <Plus size={16} /> Register New Mother
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <LoadingSpinner />
+      ) : loadError && data.length === 0 ? (
+        <ErrorState message={loadError} onRetry={load} />
+      ) : (
+        <div className="card-modern">
+          <div className="table-toolbar">
+            <div className="filter-pills">
+              {['All', 'Active', 'High Risk'].map((st) => (
+                <button
+                  key={st}
+                  className={`filter-pill ${statusFilter === st ? 'active' : ''}`}
+                  onClick={() => setStatusFilter(st)}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+            <div style={{ position: 'relative', minWidth: 230 }}>
+              <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--slate-400)' }} />
+              <input
+                value={localSearch}
+                onChange={(e) => setLocalSearch(e.target.value)}
+                placeholder="Filter by name, phone, address..."
+                style={{ width: '100%', padding: '0.45rem 0.75rem 0.45rem 2rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--slate-200)', fontSize: '0.82rem' }}
+              />
+            </div>
+          </div>
+          <div className="table-responsive">
+            <table className="modern-table">
+              <thead>
+                <tr>
+                  <th>Mother Name & Contact</th>
+                  <th>Address & Ward</th>
+                  <th>Gestation</th>
+                  <th>Due Date</th>
+                  <th>Risk Status</th>
+                  <th>Public Health Midwife</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredData.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--slate-400)' }}>
+                      No matching mothers found.
+                    </td>
+                  </tr>
+                ) : filteredData.map((m) => (
+                  <tr key={m.motherId}>
+                    <td
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => {
+                        setSelectedMother(m.motherId);
+                        setPage('patient-dossier');
+                      }}
+                    >
+                      <div style={{ fontWeight: 700, color: 'var(--rose-600)' }}>{m.name}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>{m.phone}</div>
+                    </td>
+                    <td>{m.address}</td>
+                    <td><strong>Week {m.currentWeek || '—'}</strong></td>
+                    <td>{m.dueDate || '—'}</td>
+                    <td><StatusBadge status={m.pregnancyStatus || m.riskLevel} /></td>
+                    <td>
+                      {m.midwifeName ? (
+                        <span style={{ fontWeight: 600, color: 'var(--slate-800)' }}>{m.midwifeName}</span>
+                      ) : (
+                        <span className="badge-pill gray">Unassigned</span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="btn-group">
+                        <button
+                          className="btn-secondary btn-sm"
+                          onClick={() => setViewMother(m)}
+                          title="View Mother Profile"
+                        >
+                          <Eye size={14} /> Profile
+                        </button>
+                        <button
+                          className="btn-secondary btn-sm"
+                          onClick={() => {
+                            setSelectedMother(m.motherId);
+                            setPage('patient-dossier');
+                          }}
+                        >
+                          <FileText size={14} /> Dossier
+                        </button>
+                        <button
+                          className="btn-indigo btn-sm"
+                          onClick={() => {
+                            setAssignModal(m);
+                            setSelectedMidwifeId(m.midwifeId || '');
+                          }}
+                        >
+                          <HeartPulse size={14} /> Assign
+                        </button>
+                        {isAdmin && (
+                          <button
+                            className="btn-secondary btn-sm"
+                            style={{ color: 'var(--rose-600)' }}
+                            onClick={() => setConfirmDeleteMother(m)}
+                            title="Delete Mother"
+                          >
+                            <Trash2 size={14} /> Delete
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Midwife Allocation Modal */}
+      {assignModal && (
+        <Modal
+          title={`Assign Public Health Midwife to ${assignModal.name}`}
+          onClose={() => { setAssignModal(null); setAssignError(''); }}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => { setAssignModal(null); setAssignError(''); }}>Cancel</button>
+              <button className="btn-primary" onClick={handleAssignSave} disabled={assigning}>
+                {assigning ? 'Assigning...' : 'Confirm Assignment'}
+              </button>
+            </>
+          }
+        >
+          <div className="form-group">
+            <label>Select Field Public Health Midwife (PHM) *</label>
+            <select
+              value={selectedMidwifeId}
+              className={assignError ? 'input-error' : ''}
+              onChange={(e) => { setSelectedMidwifeId(e.target.value); setAssignError(''); }}
+            >
+              <option value="">Select a midwife...</option>
+              {midwives.map((mid) => (
+                <option key={mid.midwifeId} value={mid.midwifeId}>
+                  {mid.name} — ({mid.area})
+                </option>
+              ))}
+            </select>
+            {assignError && <span className="field-error">{assignError}</span>}
+          </div>
+        </Modal>
+      )}
+
+      {/* View Mother Profile Modal */}
+      {viewMother && (
+        <Modal
+          title="Mother Profile"
+          onClose={() => setViewMother(null)}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => setViewMother(null)}>Close</button>
+              <button
+                className="btn-primary"
+                onClick={() => {
+                  const id = viewMother.motherId;
+                  setViewMother(null);
+                  setSelectedMother(id);
+                  setPage('patient-dossier');
+                }}
+              >
+                <FileText size={15} /> Open Clinical Dossier
+              </button>
+            </>
+          }
+        >
+          <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
+            <AvatarCircle
+              name={viewMother.name}
+              photoUrl={viewMother.photoUrl}
+              size={72}
+              fontSize="1.75rem"
+              style={{ margin: '0 auto 0.75rem', boxShadow: 'var(--shadow-rose)' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
+              <label className="btn-secondary btn-sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                <Camera size={13} /> {viewMother.photoUrl ? 'Change Photo' : 'Add Photo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const fileErr = validateImageFile(file);
+                    if (fileErr) {
+                      toast.error('Invalid Image', fileErr);
+                      e.target.value = '';
+                      return;
+                    }
+                    try {
+                      const dataUrl = await readImageAsDataUrl(file);
+                      await api.updateMotherPhoto(viewMother.motherId, dataUrl);
+                      setViewMother((prev) => prev ? { ...prev, photoUrl: dataUrl } : prev);
+                      setData((prev) => prev.map((m) => m.motherId === viewMother.motherId ? { ...m, photoUrl: dataUrl } : m));
+                      toast.success('Photo Updated', `Profile photo saved to database for ${viewMother.name}.`);
+                    } catch (err) {
+                      toast.error('Upload Failed', err?.message || 'Could not save profile photo to database.');
+                    }
+                  }}
+                />
+              </label>
+              {viewMother.photoUrl && (
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  style={{ color: 'var(--rose-600)' }}
+                  onClick={async () => {
+                    try {
+                      await api.updateMotherPhoto(viewMother.motherId, '');
+                      setViewMother((prev) => prev ? { ...prev, photoUrl: '' } : prev);
+                      setData((prev) => prev.map((m) => m.motherId === viewMother.motherId ? { ...m, photoUrl: '' } : m));
+                      toast.success('Photo Removed', `Profile photo removed for ${viewMother.name}.`);
+                    } catch {
+                      toast.error('Remove Failed', 'Could not remove profile photo.');
+                    }
+                  }}
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+            <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--slate-900)' }}>{viewMother.name}</h3>
+            <div style={{ marginTop: '0.4rem', display: 'inline-flex' }}>
+              <StatusBadge status={viewMother.pregnancyStatus || viewMother.riskLevel || 'Active'} />
+            </div>
+          </div>
+
+          <div
+            style={{
+              background: 'var(--slate-50)',
+              padding: '1.25rem',
+              borderRadius: 'var(--radius-md)',
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '1rem',
+              fontSize: '0.88rem',
+            }}
+          >
+            <div>
+              <span style={{ color: 'var(--slate-500)', fontSize: '0.75rem', display: 'block' }}>Email Address</span>
+              <strong>{viewMother.email || '—'}</strong>
+            </div>
+            <div>
+              <span style={{ color: 'var(--slate-500)', fontSize: '0.75rem', display: 'block' }}>Contact Phone</span>
+              <strong>{viewMother.phone || '—'}</strong>
+            </div>
+            <div style={{ gridColumn: 'span 2' }}>
+              <span style={{ color: 'var(--slate-500)', fontSize: '0.75rem', display: 'block' }}>Residential Address</span>
+              <strong>{viewMother.address || '—'}</strong>
+            </div>
+            <div>
+              <span style={{ color: 'var(--slate-500)', fontSize: '0.75rem', display: 'block' }}>Date of Birth</span>
+              <strong>{viewMother.dateOfBirth || '—'}</strong>
+            </div>
+            <div>
+              <span style={{ color: 'var(--slate-500)', fontSize: '0.75rem', display: 'block' }}>NIC Number</span>
+              <strong>{viewMother.nic || '—'}</strong>
+            </div>
+            <div>
+              <span style={{ color: 'var(--slate-500)', fontSize: '0.75rem', display: 'block' }}>Blood Group</span>
+              <strong>{viewMother.bloodGroup || '—'}</strong>
+            </div>
+            <div>
+              <span style={{ color: 'var(--slate-500)', fontSize: '0.75rem', display: 'block' }}>Gestation Week</span>
+              <strong>{viewMother.currentWeek ? `Week ${viewMother.currentWeek}` : '—'}</strong>
+            </div>
+            <div>
+              <span style={{ color: 'var(--slate-500)', fontSize: '0.75rem', display: 'block' }}>Expected Due Date</span>
+              <strong>{viewMother.dueDate || '—'}</strong>
+            </div>
+            <div>
+              <span style={{ color: 'var(--slate-500)', fontSize: '0.75rem', display: 'block' }}>Assigned Public Health Midwife</span>
+              <strong>{viewMother.midwifeName || 'Unassigned'}</strong>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Delete Registered Mother Confirmation Modal */}
+      {isAdmin && confirmDeleteMother && (
+        <ConfirmModal
+          title="Delete Registered Mother"
+          message={`Are you sure you want to permanently remove ${confirmDeleteMother.name}? This action cannot be undone.`}
+          confirmLabel="Delete Mother"
+          onConfirm={handleDeleteMother}
+          onCancel={() => setConfirmDeleteMother(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   CRUD PAGE HELPER (Doctors, Midwives)
+   ═══════════════════════════════════════════════════════════════════════════ */
+function CrudPage({ title, icon: Icon, fetchFn, createFn, updateFn, deleteFn, columns, formFields, idKey, onBack, allowEdit = true, allowPasswordReset = false }) {
+  const toast = useToast();
+  const refreshKey = React.useContext(RefreshContext);
+  const [data, setData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [modal, setModal] = useState(null); // null | 'add' | item
+  const [viewItem, setViewItem] = useState(null); // null | item
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [resetPasswordItem, setResetPasswordItem] = useState(null);
+  const [resetPasswordForm, setResetPasswordForm] = useState({ password: '', confirmPassword: '' });
+  const [resetPasswordErrors, setResetPasswordErrors] = useState({});
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [form, setForm] = useState({});
+  const [formErrors, setFormErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const hasLoadedRef = useRef(false);
+
+  const load = useCallback(() => {
+    if (!hasLoadedRef.current) setLoading(true);
+    setLoadError('');
+    fetchFn()
+      .then((d) => {
+        setData(Array.isArray(d) ? d : []);
+        hasLoadedRef.current = true;
+        setLoading(false);
+      })
+      .catch((err) => {
+        setLoadError(err?.message || `Unable to load ${title.toLowerCase()}.`);
+        hasLoadedRef.current = true;
+        setLoading(false);
+      });
+  }, [fetchFn, title]);
+
+  useEffect(() => {
+    load();
+  }, [load, refreshKey]);
+
+  const openAdd = () => {
+    setForm({});
+    setFormErrors({});
+    setModal('add');
+  };
+  const openEdit = (item) => {
+    if (!allowEdit) return;
+    setForm({ ...item, password: '', confirmPassword: '' });
+    setFormErrors({});
+    setModal(item);
+  };
+  const close = () => {
+    setModal(null);
+    setForm({});
+    setFormErrors({});
+  };
+
+  const save = async () => {
+    const isMidwife = idKey === 'midwifeId';
+    const errs = validateStaffForm(form, isMidwife, modal === 'add');
+    if (Object.keys(errs).length > 0) {
+      setFormErrors(errs);
+      return;
+    }
+    setFormErrors({});
+    setSaving(true);
+    try {
+      const { confirmPassword: _confirmPassword, ...restForm } = form;
+      const payload = {
+        ...restForm,
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+      };
+      if (modal === 'add') {
+        await createFn(payload);
+        toast.success(`${title.slice(0, -1)} Registered`, `New ${title.slice(0, -1).toLowerCase()} added successfully.`);
+      } else {
+        if (!allowEdit) return;
+        await updateFn(modal[idKey], payload);
+        toast.success('Profile Updated', `${title.slice(0, -1)} profile updated successfully.`);
+      }
+      close();
+      load();
+    } catch (err) {
+      toast.error('Save Failed', err?.message || `Unable to save ${title.slice(0, -1).toLowerCase()}.`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = (id) => {
+    setConfirmDeleteId(id);
+  };
+
+  const confirmRemove = async () => {
+    if (!confirmDeleteId) return;
+    try {
+      await deleteFn(confirmDeleteId);
+      toast.info(`${title.slice(0, -1)} Removed`, `The ${title.slice(0, -1).toLowerCase()} profile has been removed.`);
+      setConfirmDeleteId(null);
+      load();
+    } catch (err) {
+      toast.error('Delete Failed', err?.message || `Unable to remove ${title.slice(0, -1).toLowerCase()}.`);
+    }
+  };
+
+  const openResetPassword = (item) => {
+    setResetPasswordItem(item);
+    setResetPasswordForm({ password: '', confirmPassword: '' });
+    setResetPasswordErrors({});
+  };
+
+  const handleResetPassword = async () => {
+    if (!resetPasswordItem) return;
+    const pwd = resetPasswordForm.password.trim();
+    const errs = {};
+    if (pwd.length < 6) {
+      errs.password = 'Password must be at least 6 characters.';
+    }
+    if (pwd !== resetPasswordForm.confirmPassword.trim()) {
+      errs.confirmPassword = 'Passwords do not match.';
+    }
+    if (Object.keys(errs).length > 0) {
+      setResetPasswordErrors(errs);
+      return;
+    }
+    setResetPasswordErrors({});
+    setResettingPassword(true);
+    try {
+      await updateFn(resetPasswordItem[idKey], { ...resetPasswordItem, password: pwd });
+      toast.success('Password Reset', `Password updated for ${resetPasswordItem.name}.`);
+      setResetPasswordItem(null);
+      setResetPasswordForm({ password: '', confirmPassword: '' });
+      load();
+    } catch (e) {
+      toast.error('Reset Failed', e.message || 'Unable to reset password.');
+    } finally {
+      setResettingPassword(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1><Icon size={28} color="var(--rose-500)" /> {title} Management</h1>
+          <p>Register, inspect clinical credentials, and update healthcare personnel profiles</p>
+        </div>
+        <div className="btn-group">
+          {onBack && (
+            <button className="btn-secondary" onClick={onBack}>
+              <ArrowLeft size={16} /> Back
+            </button>
+          )}
+          <button className="btn-primary" onClick={openAdd}>
+            <Plus size={16} /> Add New {title.slice(0, -1)}
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <LoadingSpinner />
+      ) : loadError && data.length === 0 ? (
+        <ErrorState message={loadError} onRetry={load} />
+      ) : (
+        <div className="card-modern">
+          <div className="table-responsive">
+            <table className="modern-table">
+              <thead>
+                <tr>
+                  {columns.map((c) => (
+                    <th key={c.key}>{c.label}</th>
+                  ))}
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.map((item) => (
+                  <tr key={item[idKey]}>
+                    {columns.map((c) => (
+                      <td key={c.key}>{c.render ? c.render(item) : item[c.key]}</td>
+                    ))}
+                    <td>
+                      <div className="btn-group">
+                        <button className="btn-secondary btn-sm" onClick={() => setViewItem(item)} title="View Complete Profile">
+                          <Eye size={14} /> Profile
+                        </button>
+                        {allowEdit && (
+                          <button className="btn-secondary btn-sm" onClick={() => openEdit(item)} title="Edit Profile Details">
+                            <Edit3 size={14} /> Edit
+                          </button>
+                        )}
+                        {allowPasswordReset && (
+                          <button className="btn-secondary btn-sm" onClick={() => openResetPassword(item)} title="Reset Portal Password">
+                            <KeyRound size={14} /> Reset Password
+                          </button>
+                        )}
+                        <button className="btn-secondary btn-sm" style={{ color: 'var(--rose-600)' }} onClick={() => remove(item[idKey])}>
+                          <Trash2 size={14} /> Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* View Complete Profile Modal */}
+      {viewItem && (
+        <Modal
+          title={`${title.slice(0, -1)} Profile`}
+          onClose={() => setViewItem(null)}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => setViewItem(null)}>Close</button>
+              {allowEdit && (
+                <button
+                  className="btn-primary"
+                  onClick={() => {
+                    const it = viewItem;
+                    setViewItem(null);
+                    openEdit(it);
+                  }}
+                >
+                  <Edit3 size={15} /> Edit Profile
+                </button>
+              )}
+            </>
+          }
+        >
+          <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
+            <AvatarCircle
+              name={viewItem.name}
+              photoUrl={viewItem.photoUrl || viewItem.profileImage}
+              size={72}
+              fontSize="1.75rem"
+              style={{ margin: '0 auto 0.75rem', boxShadow: 'var(--shadow-rose)' }}
+            />
+            {allowEdit && (
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                <label className="btn-secondary btn-sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Camera size={13} /> {(viewItem.photoUrl || viewItem.profileImage) ? 'Change Photo' : 'Add Photo'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const fileErr = validateImageFile(file);
+                      if (fileErr) {
+                        toast.error('Invalid Image', fileErr);
+                        e.target.value = '';
+                        return;
+                      }
+                      try {
+                        const dataUrl = await readImageAsDataUrl(file);
+                        const photoField = idKey === 'midwifeId' ? 'profileImage' : 'photoUrl';
+                        const updatedPayload = { ...viewItem, [photoField]: dataUrl };
+                        await updateFn(viewItem[idKey], updatedPayload);
+                        setViewItem((prev) => prev ? { ...prev, [photoField]: dataUrl } : prev);
+                        setData((prev) => prev.map((it) => it[idKey] === viewItem[idKey] ? { ...it, [photoField]: dataUrl } : it));
+                        toast.success('Photo Updated', `Profile photo saved to database for ${viewItem.name}.`);
+                      } catch (err) {
+                        toast.error('Upload Failed', err?.message || 'Could not save profile photo to database.');
+                      }
+                    }}
+                  />
+                </label>
+                {(viewItem.photoUrl || viewItem.profileImage) && (
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    style={{ color: 'var(--rose-600)' }}
+                    onClick={async () => {
+                      try {
+                        const photoField = idKey === 'midwifeId' ? 'profileImage' : 'photoUrl';
+                        const updatedPayload = { ...viewItem, [photoField]: '' };
+                        await updateFn(viewItem[idKey], updatedPayload);
+                        setViewItem((prev) => prev ? { ...prev, [photoField]: '' } : prev);
+                        setData((prev) => prev.map((it) => it[idKey] === viewItem[idKey] ? { ...it, [photoField]: '' } : it));
+                        toast.success('Photo Removed', `Profile photo removed for ${viewItem.name}.`);
+                      } catch {
+                        toast.error('Remove Failed', 'Could not remove profile photo.');
+                      }
+                    }}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            )}
+            <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--slate-900)' }}>{viewItem.name}</h3>
+            <span className="badge-pill active" style={{ marginTop: '0.4rem', display: 'inline-flex' }}>
+              {viewItem.specialization || viewItem.area || 'Verified Clinical Staff'}
+            </span>
+          </div>
+
+          <div
+            style={{
+              background: 'var(--slate-50)',
+              padding: '1.25rem',
+              borderRadius: 'var(--radius-md)',
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '1rem',
+              fontSize: '0.88rem',
+            }}
+          >
+            <div>
+              <span style={{ color: 'var(--slate-500)', fontSize: '0.75rem', display: 'block' }}>Official Email</span>
+              <strong>{viewItem.email || '—'}</strong>
+            </div>
+            <div>
+              <span style={{ color: 'var(--slate-500)', fontSize: '0.75rem', display: 'block' }}>Contact Phone</span>
+              <strong>{viewItem.phone || '—'}</strong>
+            </div>
+            {viewItem.specialization && (
+              <div style={{ gridColumn: 'span 2' }}>
+                <span style={{ color: 'var(--slate-500)', fontSize: '0.75rem', display: 'block' }}>Clinical Specialization</span>
+                <strong>{viewItem.specialization}</strong>
+              </div>
+            )}
+            {viewItem.area && (
+              <div style={{ gridColumn: 'span 2' }}>
+                <span style={{ color: 'var(--slate-500)', fontSize: '0.75rem', display: 'block' }}>Assigned Public Health Area / MOH Ward</span>
+                <strong>{viewItem.area}</strong>
+              </div>
+            )}
+            <div>
+              <span style={{ color: 'var(--slate-500)', fontSize: '0.75rem', display: 'block' }}>Portal Status</span>
+              <span style={{ color: 'var(--emerald-600)', fontWeight: 700 }}>● Active & Registered</span>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Add / Edit Profile Modal */}
+      {modal !== null && (modal === 'add' || allowEdit) && (
+        <Modal
+          title={modal === 'add' ? `Register New ${title.slice(0, -1)}` : `Update ${title.slice(0, -1)} Profile`}
+          onClose={close}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={close}>Cancel</button>
+              <button className="btn-primary" onClick={save} disabled={saving}>
+                {saving ? 'Saving...' : modal === 'add' ? 'Save & Register' : 'Save Changes'}
+              </button>
+            </>
+          }
+        >
+          {formFields.map((f) => (
+            <div className="form-group" key={f.key}>
+              <label>{f.label}</label>
+              <input
+                type={f.type || 'text'}
+                value={form[f.key] || ''}
+                placeholder={f.placeholder || ''}
+                className={formErrors[f.key] ? 'input-error' : ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setForm((p) => ({ ...p, [f.key]: val }));
+                  if (formErrors[f.key]) {
+                    setFormErrors((prev) => {
+                      const next = { ...prev };
+                      delete next[f.key];
+                      return next;
+                    });
+                  }
+                }}
+              />
+              {formErrors[f.key] && <span className="field-error">{formErrors[f.key]}</span>}
+            </div>
+          ))}
+        </Modal>
+      )}
+
+      {confirmDeleteId && (
+        <ConfirmModal
+          title={`Remove ${title.slice(0, -1)}`}
+          message={`Are you sure you want to remove this ${title.slice(0, -1).toLowerCase()} profile? This action cannot be undone.`}
+          onConfirm={confirmRemove}
+          onCancel={() => setConfirmDeleteId(null)}
+        />
+      )}
+
+      {allowPasswordReset && resetPasswordItem && (
+        <Modal
+          title={`Reset Password — ${resetPasswordItem.name}`}
+          onClose={() => setResetPasswordItem(null)}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => setResetPasswordItem(null)}>Cancel</button>
+              <button className="btn-primary" onClick={handleResetPassword} disabled={resettingPassword}>
+                {resettingPassword ? 'Resetting...' : 'Reset Password'}
+              </button>
+            </>
+          }
+        >
+          <div className="form-group">
+            <label>New Password *</label>
+            <input
+              type="password"
+              value={resetPasswordForm.password}
+              className={resetPasswordErrors.password ? 'input-error' : ''}
+              onChange={(e) => {
+                setResetPasswordForm((p) => ({ ...p, password: e.target.value }));
+                setResetPasswordErrors((p) => ({ ...p, password: '' }));
+              }}
+              placeholder="Minimum 6 characters"
+            />
+            {resetPasswordErrors.password && <span className="field-error">{resetPasswordErrors.password}</span>}
+          </div>
+          <div className="form-group">
+            <label>Confirm New Password *</label>
+            <input
+              type="password"
+              value={resetPasswordForm.confirmPassword}
+              className={resetPasswordErrors.confirmPassword ? 'input-error' : ''}
+              onChange={(e) => {
+                setResetPasswordForm((p) => ({ ...p, confirmPassword: e.target.value }));
+                setResetPasswordErrors((p) => ({ ...p, confirmPassword: '' }));
+              }}
+              placeholder="Re-enter new password"
+            />
+            {resetPasswordErrors.confirmPassword && <span className="field-error">{resetPasswordErrors.confirmPassword}</span>}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   APPOINTMENTS VIEW (Admin & Doctor shared workflow)
+   ═══════════════════════════════════════════════════════════════════════════ */
+function AppointmentsView({ isAdmin, user, setPage, setSelectedMother, setSelectedAppointment, onBack, searchQuery }) {
+  const toast = useToast();
+  const refreshKey = React.useContext(RefreshContext);
+  const [data, setData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [newAppModal, setNewAppModal] = useState(false);
+  const [mothers, setMothers] = useState([]);
+  const [doctors, setDoctors] = useState([]);
+  const [appForm, setAppForm] = useState({ motherId: '', doctorId: '', appointmentDate: '', appointmentTime: '', reason: '' });
+  const [appErrors, setAppErrors] = useState({});
+  const [creatingApp, setCreatingApp] = useState(false);
+  const [updatingStatusId, setUpdatingStatusId] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [localSearch, setLocalSearch] = useState('');
+  const hasLoadedRef = useRef(false);
+
+  const load = useCallback(() => {
+    if (!hasLoadedRef.current) setLoading(true);
+    setLoadError('');
+    const fetcher = isAdmin ? api.getAdminAppointments : () => api.doctorAppointments(user.doctor_id);
+    fetcher()
+      .then((d) => {
+        setData(Array.isArray(d) ? d : []);
+        hasLoadedRef.current = true;
+        setLoading(false);
+      })
+      .catch((err) => {
+        setLoadError(err?.message || 'Unable to load appointments.');
+        hasLoadedRef.current = true;
+        setLoading(false);
+      });
+  }, [isAdmin, user]);
+
+  useEffect(() => {
+    load();
+  }, [load, refreshKey]);
+
+  useEffect(() => {
+    if (isAdmin && newAppModal) {
+      Promise.all([api.getMothers(), api.getDoctors()])
+        .then(([mList, dList]) => {
+          setMothers(Array.isArray(mList) ? mList : []);
+          setDoctors(Array.isArray(dList) ? dList : []);
+        })
+        .catch((err) => {
+          toast.error('Load Failed', err?.message || 'Could not load mothers or doctors list.');
+        });
+    }
+  }, [isAdmin, newAppModal, toast]);
+
+  const updateStatus = async (id, status) => {
+    setUpdatingStatusId(id);
+    try {
+      const updater = isAdmin ? api.updateAdminAppointmentStatus : api.updateAppointmentStatus;
+      await updater(id, status);
+      toast.success(`Appointment ${status}`, `Clinical appointment status updated to ${status}.`);
+      load();
+    } catch (err) {
+      toast.error('Update Failed', err?.message || 'Unable to update appointment status.');
+    } finally {
+      setUpdatingStatusId(null);
+    }
+  };
+
+  const handleCreateAppointment = async () => {
+    if (!isAdmin) return;
+    const errs = {};
+    if (!appForm.motherId) errs.motherId = 'Please select a patient (mother).';
+    if (!appForm.doctorId) errs.doctorId = 'Please select a consultant doctor.';
+    if (!appForm.appointmentDate) {
+      errs.appointmentDate = 'Appointment date is required.';
+    } else if (!isTodayOrFutureDate(appForm.appointmentDate)) {
+      errs.appointmentDate = 'Appointment date cannot be in the past.';
+    }
+    if (!appForm.appointmentTime) errs.appointmentTime = 'Appointment time is required.';
+    if (!appForm.reason || !appForm.reason.trim()) {
+      errs.reason = 'Clinical reason is required.';
+    } else if (appForm.reason.trim().length < 3) {
+      errs.reason = 'Reason must be at least 3 characters.';
+    }
+
+    if (Object.keys(errs).length > 0) {
+      setAppErrors(errs);
+      return;
+    }
+    setAppErrors({});
+    setCreatingApp(true);
+    try {
+      await api.createAppointment({ ...appForm, reason: appForm.reason.trim() });
+      toast.success('Appointment Scheduled', 'New clinical appointment added to the schedule.');
+      setNewAppModal(false);
+      setAppForm({ motherId: '', doctorId: '', appointmentDate: '', appointmentTime: '', reason: '' });
+      load();
+    } catch (err) {
+      toast.error('Scheduling Failed', err?.message || 'Unable to schedule appointment.');
+    } finally {
+      setCreatingApp(false);
+    }
+  };
+
+  const q = (localSearch || searchQuery || '').toLowerCase();
+  const filteredData = data.filter((a) => {
+    const matchesQuery = !q ||
+      (a.motherName || '').toLowerCase().includes(q) ||
+      (a.doctorName || '').toLowerCase().includes(q) ||
+      (a.reason || '').toLowerCase().includes(q);
+    const matchesStatus = statusFilter === 'All' || a.status === statusFilter;
+    return matchesQuery && matchesStatus;
+  });
+
+  return (
+    <>
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1><Calendar size={28} color="var(--sky-500)" /> Clinical Appointments Management</h1>
+          <p>Approve consultations, manage prenatal examination schedules, and diagnostic reviews</p>
+        </div>
+        <div className="btn-group">
+          {onBack && (
+            <button className="btn-secondary" onClick={onBack}>
+              <ArrowLeft size={16} /> Back
+            </button>
+          )}
+          {isAdmin && (
+            <button className="btn-primary" onClick={() => setNewAppModal(true)}>
+              <Plus size={16} /> New Appointment
+            </button>
+          )}
+        </div>
+      </div>
+
+      {loading ? (
+        <LoadingSpinner />
+      ) : loadError && data.length === 0 ? (
+        <ErrorState message={loadError} onRetry={load} />
+      ) : (
+        <div className="card-modern">
+          <div className="table-toolbar">
+            <div className="filter-pills">
+              {['All', 'Pending', 'Confirmed', 'Completed', 'Cancelled'].map((st) => (
+                <button
+                  key={st}
+                  className={`filter-pill ${statusFilter === st ? 'active' : ''}`}
+                  onClick={() => setStatusFilter(st)}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+            <div style={{ position: 'relative', minWidth: 230 }}>
+              <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--slate-400)' }} />
+              <input
+                value={localSearch}
+                onChange={(e) => setLocalSearch(e.target.value)}
+                placeholder="Filter by mother, doctor, reason..."
+                style={{ width: '100%', padding: '0.45rem 0.75rem 0.45rem 2rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--slate-200)', fontSize: '0.82rem' }}
+              />
+            </div>
+          </div>
+          <div className="table-responsive">
+            <table className="modern-table">
+              <thead>
+                <tr>
+                  <th>Mother Name</th>
+                  <th>Consultant Doctor</th>
+                  <th>Date & Time</th>
+                  <th>Clinical Reason</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredData.map((a) => (
+                  <tr key={a.appointmentId}>
+                    <td>
+                      <div
+                        style={{ fontWeight: 700, color: 'var(--rose-600)', cursor: 'pointer' }}
+                        onClick={() => {
+                          setSelectedMother(a.motherId);
+                          setPage('patient-dossier');
+                        }}
+                      >
+                        {a.motherName}
+                      </div>
+                    </td>
+                    <td>{a.doctorName}</td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{a.appointmentDate}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>{a.appointmentTime}</div>
+                    </td>
+                    <td style={{ maxWidth: 220 }}>{a.reason}</td>
+                    <td><StatusBadge status={a.status} /></td>
+                    <td>
+                      <div className="btn-group">
+                        {a.status === 'Pending' && (
+                          <button
+                            className="btn-primary btn-sm"
+                            style={{ background: 'var(--grad-emerald)' }}
+                            disabled={updatingStatusId === a.appointmentId}
+                            onClick={() => updateStatus(a.appointmentId, 'Confirmed')}
+                          >
+                            <Check size={14} /> Approve
+                          </button>
+                        )}
+                        {!isAdmin && a.status === 'Confirmed' && (
+                          <button
+                            className="btn-indigo btn-sm"
+                            onClick={() => {
+                              setSelectedAppointment(a);
+                              setPage('diagnose');
+                            }}
+                          >
+                            <Stethoscope size={14} /> Diagnose
+                          </button>
+                        )}
+                        {(a.status === 'Pending' || a.status === 'Confirmed') && (
+                          <button
+                            className="btn-secondary btn-sm"
+                            style={{ color: 'var(--rose-600)' }}
+                            disabled={updatingStatusId === a.appointmentId}
+                            onClick={() => updateStatus(a.appointmentId, 'Cancelled')}
+                          >
+                            <X size={14} /> Cancel
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* New Appointment Modal */}
+      {isAdmin && newAppModal && (
+        <Modal
+          title="Schedule New Clinical Appointment"
+          onClose={() => { setNewAppModal(false); setAppErrors({}); }}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => { setNewAppModal(false); setAppErrors({}); }}>Cancel</button>
+              <button className="btn-primary" onClick={handleCreateAppointment} disabled={creatingApp}>
+                {creatingApp ? 'Scheduling...' : 'Create Appointment'}
+              </button>
+            </>
+          }
+        >
+          <div className="form-group">
+            <label>Patient (Mother) *</label>
+            <select
+              value={appForm.motherId}
+              className={appErrors.motherId ? 'input-error' : ''}
+              onChange={(e) => { setAppForm((p) => ({ ...p, motherId: e.target.value })); setAppErrors((p) => ({ ...p, motherId: '' })); }}
+            >
+              <option value="">Select a patient...</option>
+              {mothers.map((m) => (
+                <option key={m.motherId} value={m.motherId}>{m.name} — {m.phone}</option>
+              ))}
+            </select>
+            {appErrors.motherId && <span className="field-error">{appErrors.motherId}</span>}
+          </div>
+          <div className="form-group">
+            <label>Consultant Doctor *</label>
+            <select
+              value={appForm.doctorId}
+              className={appErrors.doctorId ? 'input-error' : ''}
+              onChange={(e) => { setAppForm((p) => ({ ...p, doctorId: e.target.value })); setAppErrors((p) => ({ ...p, doctorId: '' })); }}
+            >
+              <option value="">Select a doctor...</option>
+              {doctors.map((d) => (
+                <option key={d.doctorId} value={d.doctorId}>{d.name} — {d.specialization}</option>
+              ))}
+            </select>
+            {appErrors.doctorId && <span className="field-error">{appErrors.doctorId}</span>}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Appointment Date *</label>
+              <input
+                type="date"
+                value={appForm.appointmentDate}
+                className={appErrors.appointmentDate ? 'input-error' : ''}
+                onChange={(e) => { setAppForm((p) => ({ ...p, appointmentDate: e.target.value })); setAppErrors((p) => ({ ...p, appointmentDate: '' })); }}
+              />
+              {appErrors.appointmentDate && <span className="field-error">{appErrors.appointmentDate}</span>}
+            </div>
+            <div className="form-group">
+              <label>Appointment Time *</label>
+              <input
+                type="time"
+                value={appForm.appointmentTime}
+                className={appErrors.appointmentTime ? 'input-error' : ''}
+                onChange={(e) => { setAppForm((p) => ({ ...p, appointmentTime: e.target.value })); setAppErrors((p) => ({ ...p, appointmentTime: '' })); }}
+              />
+              {appErrors.appointmentTime && <span className="field-error">{appErrors.appointmentTime}</span>}
+            </div>
+          </div>
+          <div className="form-group">
+            <label>Clinical Reason / Purpose *</label>
+            <input
+              value={appForm.reason}
+              className={appErrors.reason ? 'input-error' : ''}
+              onChange={(e) => { setAppForm((p) => ({ ...p, reason: e.target.value })); setAppErrors((p) => ({ ...p, reason: '' })); }}
+              placeholder="e.g. Routine 28-week prenatal check"
+            />
+            {appErrors.reason && <span className="field-error">{appErrors.reason}</span>}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PATIENT DOSSIER (With 40-Week Timeline, Fruit Comparison & Clinical Chart)
+   ═══════════════════════════════════════════════════════════════════════════ */
