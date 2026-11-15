@@ -2288,3 +2288,1376 @@ function AppointmentsView({ isAdmin, user, setPage, setSelectedMother, setSelect
 /* ═══════════════════════════════════════════════════════════════════════════
    PATIENT DOSSIER (With 40-Week Timeline, Fruit Comparison & Clinical Chart)
    ═══════════════════════════════════════════════════════════════════════════ */
+function PatientDossier({ motherId, onBack, isAdmin = false }) {
+  const toast = useToast();
+  const refreshKey = React.useContext(RefreshContext);
+  const [d, setD] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [vitalsModal, setVitalsModal] = useState(false);
+  const [vitalsForm, setVitalsForm] = useState({
+    weight: '',
+    bloodPressure: '',
+    bloodSugar: '',
+    waterIntake: '',
+    notes: '',
+  });
+  const [vitalsErrors, setVitalsErrors] = useState({});
+  const [savingVitals, setSavingVitals] = useState(false);
+
+  const [vaccineModal, setVaccineModal] = useState(false);
+  const [vaccineForm, setVaccineForm] = useState({
+    vaccineName: '',
+    vaccinationDate: new Date().toISOString().slice(0, 10),
+    nextDate: '',
+    status: 'Scheduled',
+  });
+  const [vaccineErrors, setVaccineErrors] = useState({});
+  const [savingVaccine, setSavingVaccine] = useState(false);
+
+  const [growthModal, setGrowthModal] = useState(false);
+  const [growthForm, setGrowthForm] = useState({
+    week: '',
+    weight: '',
+    length: '',
+    notes: '',
+  });
+  const [growthErrors, setGrowthErrors] = useState({});
+  const [savingGrowth, setSavingGrowth] = useState(false);
+  const [updatingRisk, setUpdatingRisk] = useState(false);
+
+  const loadDossier = useCallback(() => {
+    setLoadError('');
+    api.patientDossier(motherId)
+      .then(setD)
+      .catch((err) => setLoadError(err?.message || 'Unable to load patient clinical dossier.'));
+  }, [motherId]);
+
+  useEffect(() => {
+    loadDossier();
+  }, [loadDossier, refreshKey]);
+
+  if (loadError && !d) return <ErrorState message={loadError} onRetry={loadDossier} />;
+  if (!d) return <LoadingSpinner />;
+
+  const m = d.mother;
+  const currentWeek = d.pregnancy ? d.pregnancy.currentWeek : 24;
+  const babySize = getBabySize(currentWeek);
+  const progressPercent = Math.min(100, Math.round((currentWeek / 40) * 100));
+  const latestRecord = (d.healthRecords && d.healthRecords[0]) || {};
+
+  const handleSaveVitals = async () => {
+    if (isAdmin) return;
+    const errs = {};
+    const weightVal = String(vitalsForm.weight || '').trim();
+    const bpVal = String(vitalsForm.bloodPressure || '').trim();
+
+    if (!weightVal && !bpVal) {
+      errs.weight = 'Enter maternal weight or blood pressure.';
+      errs.bloodPressure = 'Enter blood pressure or maternal weight.';
+    }
+    if (weightVal) {
+      const wNum = Number(weightVal);
+      if (Number.isNaN(wNum) || wNum < 25 || wNum > 200) {
+        errs.weight = 'Weight must be between 25 kg and 200 kg.';
+      }
+    }
+    if (bpVal && !isValidBloodPressure(bpVal)) {
+      errs.bloodPressure = 'Enter valid BP as systolic/diastolic (e.g. 120/80).';
+    }
+    if (Object.keys(errs).length > 0) {
+      setVitalsErrors(errs);
+      return;
+    }
+    setVitalsErrors({});
+    setSavingVitals(true);
+    try {
+      await api.addHealthRecord(motherId, {
+        ...vitalsForm,
+        weight: weightVal,
+        bloodPressure: bpVal,
+      });
+      toast.success('Vitals Recorded', 'Antenatal health record saved successfully.');
+      setVitalsModal(false);
+      setVitalsForm({ weight: '', bloodPressure: '', bloodSugar: '', waterIntake: '', notes: '' });
+      loadDossier();
+    } catch (e) {
+      toast.error('Save Failed', e?.message || 'Unable to save antenatal vitals.');
+    } finally {
+      setSavingVitals(false);
+    }
+  };
+
+  const handleSaveVaccination = async () => {
+    if (isAdmin) return;
+    const errs = {};
+    if (!vaccineForm.vaccineName.trim()) {
+      errs.vaccineName = 'Vaccine name is required.';
+    } else if (vaccineForm.vaccineName.trim().length < 2) {
+      errs.vaccineName = 'Vaccine name must be at least 2 characters.';
+    }
+    if (!vaccineForm.vaccinationDate) {
+      errs.vaccinationDate = 'Vaccination date is required.';
+    }
+    if (vaccineForm.nextDate && vaccineForm.vaccinationDate && vaccineForm.nextDate < vaccineForm.vaccinationDate) {
+      errs.nextDate = 'Next dose date cannot be earlier than the administered date.';
+    }
+    if (Object.keys(errs).length > 0) {
+      setVaccineErrors(errs);
+      return;
+    }
+    setVaccineErrors({});
+    setSavingVaccine(true);
+    try {
+      await api.addVaccination({
+        motherId: Number(motherId),
+        vaccineName: vaccineForm.vaccineName.trim(),
+        vaccinationDate: vaccineForm.vaccinationDate || new Date().toISOString().slice(0, 10),
+        nextDate: vaccineForm.nextDate || null,
+        status: vaccineForm.status || 'Scheduled',
+      });
+      toast.success('Vaccination Saved', `${vaccineForm.vaccineName.trim()} has been added and mother notified.`);
+      setVaccineModal(false);
+      setVaccineForm({
+        vaccineName: '',
+        vaccinationDate: new Date().toISOString().slice(0, 10),
+        nextDate: '',
+        status: 'Scheduled',
+      });
+      loadDossier();
+    } catch (e) {
+      toast.error('Save Failed', e.message || 'Unable to save vaccination record.');
+    } finally {
+      setSavingVaccine(false);
+    }
+  };
+
+  const handleSaveGrowth = async () => {
+    if (isAdmin) return;
+    const pregnancyId = d?.pregnancy?.pregnancyId;
+    if (!pregnancyId) {
+      toast.error('No Active Pregnancy', 'This mother does not have an active pregnancy record.');
+      return;
+    }
+    const errs = {};
+    const wk = Number(growthForm.week);
+    const wt = Number(growthForm.weight);
+    const len = growthForm.length !== '' ? Number(growthForm.length) : null;
+
+    if (!growthForm.week || !Number.isInteger(wk) || wk < 1 || wk > 42) {
+      errs.week = 'Week must be between 1 and 42.';
+    }
+    if (!growthForm.weight || Number.isNaN(wt) || wt <= 0 || wt > 6000) {
+      errs.weight = 'Weight must be between 1 g and 6000 g.';
+    }
+    if (len !== null && (Number.isNaN(len) || len <= 0 || len > 70)) {
+      errs.length = 'Length must be between 1 cm and 70 cm.';
+    }
+    if (Object.keys(errs).length > 0) {
+      setGrowthErrors(errs);
+      return;
+    }
+    setGrowthErrors({});
+    setSavingGrowth(true);
+    try {
+      await api.addBabyGrowth({
+        pregnancyId: Number(pregnancyId),
+        week: wk,
+        weight: wt,
+        length: len ?? 0,
+        notes: (growthForm.notes || '').trim(),
+      });
+      toast.success('Baby Growth Recorded', `Week ${wk} milestone saved.`);
+      setGrowthModal(false);
+      setGrowthForm({ week: '', weight: '', length: '', notes: '' });
+      loadDossier();
+    } catch (e) {
+      toast.error('Save Failed', e.message || 'Unable to save baby growth milestone.');
+    } finally {
+      setSavingGrowth(false);
+    }
+  };
+
+  const printChart = () => {
+    window.print();
+  };
+
+  const handleRiskStatusChange = async (newStatus) => {
+    const currentStatus = d.pregnancy?.status || m.pregnancyStatus || 'Active';
+    if (!newStatus || newStatus === currentStatus) return;
+    setUpdatingRisk(true);
+    try {
+      if (isAdmin) {
+        await api.updateMother(motherId, { ...m, pregnancyStatus: newStatus });
+      } else {
+        await api.updatePatientRiskStatus(motherId, newStatus);
+      }
+      toast.success('Risk Status Updated', `${m.name}'s pregnancy status updated to ${newStatus}.`);
+      loadDossier();
+    } catch (e) {
+      toast.error('Update Failed', e?.message || 'Unable to update pregnancy risk status.');
+    } finally {
+      setUpdatingRisk(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1><FileText size={28} color="var(--rose-500)" /> {m.name} — Clinical Dossier</h1>
+          <p>{m.email} · Phone: {m.phone} · Blood Group: <strong>{m.bloodGroup || 'O+'}</strong></p>
+        </div>
+        <div className="btn-group">
+          <button className="btn-secondary" onClick={printChart}>
+            <Printer size={16} /> Print Chart
+          </button>
+          <button className="btn-secondary" onClick={onBack}>
+            ← Back
+          </button>
+        </div>
+      </div>
+
+      {/* NEW OPTION: 40-Week Pregnancy Timeline & Fruit Milestone Card */}
+      <div className="timeline-card">
+        <div className="timeline-milestone-header">
+          <div>
+            <span className="badge-pill active" style={{ marginBottom: '0.5rem' }}>
+              Gestational Progress · Trimester {currentWeek <= 13 ? '1' : currentWeek <= 26 ? '2' : '3'}
+            </span>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.6rem', fontWeight: 800, color: 'var(--slate-900)' }}>
+              Week {currentWeek} of 40
+            </h2>
+            <p style={{ color: 'var(--slate-600)', fontSize: '0.88rem' }}>
+              Due Date: <strong>{d.pregnancy?.dueDate || m.dueDate}</strong> ({40 - currentWeek} weeks remaining)
+            </p>
+          </div>
+
+          <div className="milestone-fruit-box">
+            <span className="fruit-emoji-large">{babySize.emoji}</span>
+            <div className="fruit-details">
+              <h4>Baby Size Reference</h4>
+              <h3>Size of a {babySize.fruit}</h3>
+              <p style={{ fontSize: '0.8rem', color: 'var(--slate-600)' }}>
+                Avg: {babySize.weight} · {babySize.length}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="timeline-progress-track">
+          <div className="timeline-progress-fill" style={{ width: `${progressPercent}%` }} />
+        </div>
+        <div className="timeline-labels">
+          <span>Conception (W1)</span>
+          <span>1st Trimester (W13)</span>
+          <span>2nd Trimester (W26)</span>
+          <span>Full Term (W40)</span>
+        </div>
+      </div>
+
+      {/* Clinical Grid Details */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', marginBottom: '1.5rem' }}>
+        <div className="card-modern">
+          <div className="card-modern-header">
+            <h2><UserCheck size={18} color="var(--rose-500)" /> Patient Profile & Contact</h2>
+          </div>
+          <div className="card-modern-body">
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', fontSize: '0.88rem' }}>
+              <div>
+                <span style={{ color: 'var(--slate-500)', display: 'block', fontSize: '0.78rem' }}>Address</span>
+                <strong>{m.address || '—'}</strong>
+              </div>
+              <div>
+                <span style={{ color: 'var(--slate-500)', display: 'block', fontSize: '0.78rem' }}>Date of Birth</span>
+                <strong>{m.dateOfBirth || '—'}</strong>
+              </div>
+              <div>
+                <span style={{ color: 'var(--slate-500)', display: 'block', fontSize: '0.78rem' }}>Assigned PHM Midwife</span>
+                <strong>{m.midwifeName || 'Kumari Perera'}</strong>
+              </div>
+              <div>
+                <span style={{ color: 'var(--slate-500)', display: 'block', fontSize: '0.78rem', marginBottom: '0.25rem' }}>Risk Stratification</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <StatusBadge status={d.pregnancy?.status || m.pregnancyStatus || m.riskLevel} />
+                  <select
+                    aria-label="Update pregnancy risk status"
+                    value={d.pregnancy?.status || m.pregnancyStatus || 'Active'}
+                    disabled={updatingRisk}
+                    onChange={(e) => handleRiskStatusChange(e.target.value)}
+                    style={{
+                      padding: '0.25rem 0.55rem',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      borderRadius: 'var(--radius-sm)',
+                      border: '1px solid var(--slate-200)',
+                      background: 'var(--white)',
+                      color: 'var(--slate-700)',
+                      cursor: updatingRisk ? 'wait' : 'pointer',
+                    }}
+                  >
+                    <option value="Active">Active (Normal)</option>
+                    <option value="High Risk">High Risk</option>
+                    <option value="Approaching Delivery">Approaching Delivery</option>
+                    <option value="Delivered">Delivered</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="card-modern">
+          <div className="card-modern-header">
+            <h2><Activity size={18} color="var(--emerald-500)" /> Maternal Vitals & Trends</h2>
+          </div>
+          <div className="card-modern-body">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem', textAlign: 'center' }}>
+              <div style={{ padding: '0.85rem', background: 'var(--rose-50)', borderRadius: 'var(--radius-md)' }}>
+                <span style={{ fontSize: '0.72rem', color: 'var(--rose-600)', fontWeight: 700 }}>Blood Pressure</span>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--rose-700)' }}>{latestRecord.bloodPressure || '120/80'}</h3>
+                <span style={{ fontSize: '0.7rem', color: 'var(--rose-500)' }}>{latestRecord.recordDate || 'Latest'}</span>
+              </div>
+              <div style={{ padding: '0.85rem', background: 'var(--indigo-50)', borderRadius: 'var(--radius-md)' }}>
+                <span style={{ fontSize: '0.72rem', color: 'var(--indigo-600)', fontWeight: 700 }}>Maternal Weight</span>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--indigo-700)' }}>{latestRecord.weight ? `${latestRecord.weight} kg` : '68.5 kg'}</h3>
+                <span style={{ fontSize: '0.7rem', color: 'var(--indigo-500)' }}>Latest Checkup</span>
+              </div>
+              <div style={{ padding: '0.85rem', background: 'var(--emerald-50)', borderRadius: 'var(--radius-md)' }}>
+                <span style={{ fontSize: '0.72rem', color: 'var(--emerald-600)', fontWeight: 700 }}>Blood Glucose</span>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--emerald-700)' }}>{latestRecord.bloodSugar || '92 mg/dL'}</h3>
+                <span style={{ fontSize: '0.7rem', color: 'var(--emerald-500)' }}>Fasting</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Health Records Table */}
+      <div className="card-modern">
+        <div className="card-modern-header">
+          <h2><HeartPulse size={18} color="var(--rose-500)" /> Antenatal Clinical Checkup Records</h2>
+          {!isAdmin && (
+            <button className="btn-primary btn-sm" onClick={() => setVitalsModal(true)}>
+              <Plus size={14} /> Add Health Record
+            </button>
+          )}
+        </div>
+        <div className="table-responsive">
+          <table className="modern-table">
+            <thead>
+              <tr>
+                <th>Record Date</th>
+                <th>Weight (kg)</th>
+                <th>Blood Pressure</th>
+                <th>Blood Sugar</th>
+                <th>Hydration</th>
+                <th>Clinical Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(d.healthRecords || []).map((h, i) => (
+                <tr key={i}>
+                  <td><strong>{h.recordDate}</strong></td>
+                  <td>{h.weight} kg</td>
+                  <td><span className="badge-pill active">{h.bloodPressure}</span></td>
+                  <td>{h.bloodSugar}</td>
+                  <td>{h.waterIntake}</td>
+                  <td>{h.notes}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Vaccinations & Baby Growth */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
+        <div className="card-modern">
+          <div className="card-modern-header">
+            <h2><ShieldCheck size={18} color="var(--emerald-500)" /> Vaccinations & Immunizations</h2>
+            {!isAdmin && (
+              <button className="btn-primary btn-sm" onClick={() => setVaccineModal(true)}>
+                <Plus size={14} /> Add Vaccination
+              </button>
+            )}
+          </div>
+          <div className="table-responsive">
+            <table className="modern-table">
+              <thead>
+                <tr>
+                  <th>Vaccine</th>
+                  <th>Date Administered</th>
+                  <th>Next Dose</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(d.vaccinations || []).length === 0 ? (
+                  <tr>
+                    <td colSpan={4} style={{ textAlign: 'center', color: 'var(--slate-400)', padding: '1.5rem' }}>
+                      No vaccination records yet.
+                    </td>
+                  </tr>
+                ) : (
+                  (d.vaccinations || []).map((v, i) => (
+                    <tr key={i}>
+                      <td><strong>{v.vaccineName}</strong></td>
+                      <td>{v.vaccinationDate}</td>
+                      <td>{v.nextDate || '—'}</td>
+                      <td><StatusBadge status={v.status} /></td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="card-modern">
+          <div className="card-modern-header">
+            <h2><Pill size={18} color="var(--indigo-500)" /> Prescriptions & Medications</h2>
+          </div>
+          <div className="table-responsive">
+            <table className="modern-table">
+              <thead>
+                <tr>
+                  <th>Medicine</th>
+                  <th>Dosage</th>
+                  <th>Frequency</th>
+                  <th>Duration</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(d.diagnoses?.[0]?.prescriptions || []).map((p, i) => (
+                  <tr key={i}>
+                    <td><strong>{p.medicineName}</strong></td>
+                    <td>{p.dosage}</td>
+                    <td>{p.frequency}</td>
+                    <td>{p.duration}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      {/* Baby Growth Milestones */}
+      <div className="card-modern" style={{ marginBottom: '1.5rem' }}>
+        <div className="card-modern-header">
+          <h2><Baby size={18} color="var(--rose-500)" /> Baby Growth Milestones & Ultrasound Tracking</h2>
+          {!isAdmin && (
+            <button
+              className="btn-primary btn-sm"
+              onClick={() => {
+                setGrowthForm((p) => ({ ...p, week: p.week || String(currentWeek) }));
+                setGrowthModal(true);
+              }}
+            >
+              <Plus size={14} /> Add Growth / Ultrasound
+            </button>
+          )}
+        </div>
+        <div className="table-responsive">
+          <table className="modern-table">
+            <thead>
+              <tr>
+                <th>Gestation Week</th>
+                <th>Estimated Fetal Weight</th>
+                <th>Crown-to-Heel Length</th>
+                <th>Sonography & Clinical Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(d.babyGrowths || []).length === 0 ? (
+                <tr>
+                  <td colSpan={4} style={{ textAlign: 'center', color: 'var(--slate-400)', padding: '1.5rem' }}>
+                    No baby growth or ultrasound records yet.
+                  </td>
+                </tr>
+              ) : (
+                (d.babyGrowths || []).map((g, i) => (
+                  <tr key={i}>
+                    <td><strong>Week {g.week}</strong></td>
+                    <td><span className="badge-pill active">{g.weight} g</span></td>
+                    <td>{g.length} cm</td>
+                    <td>{g.notes || '—'}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Submitted Pregnancy Symptom Reports */}
+      <div className="card-modern" style={{ marginBottom: '1.5rem' }}>
+        <div className="card-modern-header">
+          <h2><AlertTriangle size={18} color="var(--rose-500)" /> Reported Pregnancy Symptoms</h2>
+        </div>
+        <div className="table-responsive">
+          <table className="modern-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Symptom</th>
+                <th>Severity</th>
+                <th>Description</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(d.symptomReports || []).length === 0 ? (
+                <tr>
+                  <td colSpan={5} style={{ textAlign: 'center', color: 'var(--slate-400)', padding: '1.5rem' }}>
+                    No pregnancy symptoms reported by this mother yet.
+                  </td>
+                </tr>
+              ) : (
+                (d.symptomReports || []).map((s, i) => (
+                  <tr key={s.symptomId || i}>
+                    <td>{s.reportedDate}</td>
+                    <td><strong>{s.symptomName}</strong></td>
+                    <td>
+                      <span
+                        className={`badge-pill ${s.severity === 'Severe'
+                          ? 'high-risk'
+                          : s.severity === 'Moderate'
+                            ? 'pending'
+                            : 'completed'
+                          }`}
+                      >
+                        {s.severity}
+                      </span>
+                    </td>
+                    <td style={{ maxWidth: 320 }}>{s.description || '—'}</td>
+                    <td><StatusBadge status={s.status || 'Submitted'} /></td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Add Vaccination Modal */}
+      {!isAdmin && vaccineModal && (
+        <Modal
+          title={`Add Vaccination — ${m.name}`}
+          onClose={() => { setVaccineModal(false); setVaccineErrors({}); }}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => { setVaccineModal(false); setVaccineErrors({}); }}>Cancel</button>
+              <button className="btn-primary" onClick={handleSaveVaccination} disabled={savingVaccine}>
+                {savingVaccine ? 'Saving...' : 'Save Vaccination'}
+              </button>
+            </>
+          }
+        >
+          <div className="form-group">
+            <label>Vaccine Name *</label>
+            <input
+              type="text"
+              value={vaccineForm.vaccineName}
+              className={vaccineErrors.vaccineName ? 'input-error' : ''}
+              onChange={(e) => { setVaccineForm((p) => ({ ...p, vaccineName: e.target.value })); setVaccineErrors((p) => ({ ...p, vaccineName: '' })); }}
+              placeholder="e.g. Tetanus Toxoid (TT 1), Tdap, Influenza"
+            />
+            {vaccineErrors.vaccineName && <span className="field-error">{vaccineErrors.vaccineName}</span>}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Date Administered / Scheduled *</label>
+              <input
+                type="date"
+                value={vaccineForm.vaccinationDate}
+                className={vaccineErrors.vaccinationDate ? 'input-error' : ''}
+                onChange={(e) => { setVaccineForm((p) => ({ ...p, vaccinationDate: e.target.value })); setVaccineErrors((p) => ({ ...p, vaccinationDate: '' })); }}
+              />
+              {vaccineErrors.vaccinationDate && <span className="field-error">{vaccineErrors.vaccinationDate}</span>}
+            </div>
+            <div className="form-group">
+              <label>Next Dose Date (Optional)</label>
+              <input
+                type="date"
+                value={vaccineForm.nextDate}
+                className={vaccineErrors.nextDate ? 'input-error' : ''}
+                onChange={(e) => { setVaccineForm((p) => ({ ...p, nextDate: e.target.value })); setVaccineErrors((p) => ({ ...p, nextDate: '' })); }}
+              />
+              {vaccineErrors.nextDate && <span className="field-error">{vaccineErrors.nextDate}</span>}
+            </div>
+          </div>
+          <div className="form-group">
+            <label>Status</label>
+            <select
+              value={vaccineForm.status}
+              onChange={(e) => setVaccineForm((p) => ({ ...p, status: e.target.value }))}
+            >
+              <option value="Scheduled">Scheduled</option>
+              <option value="Completed">Completed</option>
+              <option value="Pending">Pending</option>
+            </select>
+          </div>
+        </Modal>
+      )}
+
+      {/* Add Baby Growth / Ultrasound Modal */}
+      {!isAdmin && growthModal && (
+        <Modal
+          title={`Log Baby Growth & Ultrasound — ${m.name}`}
+          onClose={() => { setGrowthModal(false); setGrowthErrors({}); }}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => { setGrowthModal(false); setGrowthErrors({}); }}>Cancel</button>
+              <button className="btn-primary" onClick={handleSaveGrowth} disabled={savingGrowth}>
+                {savingGrowth ? 'Saving...' : 'Save Growth Record'}
+              </button>
+            </>
+          }
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Gestation Week *</label>
+              <input
+                type="number"
+                min="1"
+                max="42"
+                value={growthForm.week}
+                className={growthErrors.week ? 'input-error' : ''}
+                onChange={(e) => { setGrowthForm((p) => ({ ...p, week: e.target.value })); setGrowthErrors((p) => ({ ...p, week: '' })); }}
+                placeholder="e.g. 24"
+              />
+              {growthErrors.week && <span className="field-error">{growthErrors.week}</span>}
+            </div>
+            <div className="form-group">
+              <label>Fetal Weight (g) *</label>
+              <input
+                type="number"
+                step="0.1"
+                value={growthForm.weight}
+                className={growthErrors.weight ? 'input-error' : ''}
+                onChange={(e) => { setGrowthForm((p) => ({ ...p, weight: e.target.value })); setGrowthErrors((p) => ({ ...p, weight: '' })); }}
+                placeholder="e.g. 600"
+              />
+              {growthErrors.weight && <span className="field-error">{growthErrors.weight}</span>}
+            </div>
+            <div className="form-group">
+              <label>Length (cm)</label>
+              <input
+                type="number"
+                step="0.1"
+                value={growthForm.length}
+                className={growthErrors.length ? 'input-error' : ''}
+                onChange={(e) => { setGrowthForm((p) => ({ ...p, length: e.target.value })); setGrowthErrors((p) => ({ ...p, length: '' })); }}
+                placeholder="e.g. 30"
+              />
+              {growthErrors.length && <span className="field-error">{growthErrors.length}</span>}
+            </div>
+          </div>
+          <div className="form-group">
+            <label>Sonography & Clinical Notes</label>
+            <textarea
+              rows={3}
+              value={growthForm.notes}
+              onChange={(e) => setGrowthForm((p) => ({ ...p, notes: e.target.value }))}
+              placeholder="e.g. Normal fetal heart rate 144 bpm, placenta posterior, normal amniotic fluid..."
+            />
+          </div>
+        </Modal>
+      )}
+
+      {/* Add Health Record / Vitals Modal */}
+      {!isAdmin && vitalsModal && (
+        <Modal
+          title={`Log Antenatal Vitals — ${m.name}`}
+          onClose={() => { setVitalsModal(false); setVitalsErrors({}); }}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => { setVitalsModal(false); setVitalsErrors({}); }}>Cancel</button>
+              <button className="btn-primary" onClick={handleSaveVitals} disabled={savingVitals}>
+                {savingVitals ? 'Saving...' : 'Save Health Record'}
+              </button>
+            </>
+          }
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Maternal Weight (kg)</label>
+              <input
+                type="number"
+                step="0.1"
+                value={vitalsForm.weight}
+                className={vitalsErrors.weight ? 'input-error' : ''}
+                onChange={(e) => { setVitalsForm((p) => ({ ...p, weight: e.target.value })); setVitalsErrors((p) => ({ ...p, weight: '' })); }}
+                placeholder="e.g. 69.2"
+              />
+              {vitalsErrors.weight && <span className="field-error">{vitalsErrors.weight}</span>}
+            </div>
+            <div className="form-group">
+              <label>Blood Pressure (mmHg)</label>
+              <input
+                value={vitalsForm.bloodPressure}
+                className={vitalsErrors.bloodPressure ? 'input-error' : ''}
+                onChange={(e) => { setVitalsForm((p) => ({ ...p, bloodPressure: e.target.value })); setVitalsErrors((p) => ({ ...p, bloodPressure: '' })); }}
+                placeholder="e.g. 120/80"
+              />
+              {vitalsErrors.bloodPressure && <span className="field-error">{vitalsErrors.bloodPressure}</span>}
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Blood Sugar</label>
+              <input
+                value={vitalsForm.bloodSugar}
+                onChange={(e) => setVitalsForm((p) => ({ ...p, bloodSugar: e.target.value }))}
+                placeholder="e.g. 92 mg/dL"
+              />
+            </div>
+            <div className="form-group">
+              <label>Daily Hydration</label>
+              <input
+                value={vitalsForm.waterIntake}
+                onChange={(e) => setVitalsForm((p) => ({ ...p, waterIntake: e.target.value }))}
+                placeholder="e.g. 2.8L"
+              />
+            </div>
+          </div>
+          <div className="form-group">
+            <label>Clinical Notes & Fetal Heart Rate</label>
+            <textarea
+              rows={3}
+              value={vitalsForm.notes}
+              onChange={(e) => setVitalsForm((p) => ({ ...p, notes: e.target.value }))}
+              placeholder="e.g. Fetal heart rate 144 bpm, normal fundal height..."
+            />
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DIAGNOSE FORM (With 1-Click Clinical Medication Presets)
+   ═══════════════════════════════════════════════════════════════════════════ */
+function DiagnoseForm({ appointment, user, onBack }) {
+  const toast = useToast();
+  const [form, setForm] = useState({
+    diagnosis: '',
+    notes: '',
+    prescriptions: [{ medicineName: 'Folic Acid', dosage: '5 mg', frequency: 'Once daily (Morning)', duration: '30 days' }],
+  });
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState(false);
+
+  const presets = [
+    { name: 'Folic Acid', dosage: '5 mg', freq: 'Once daily (Morning)', dur: '30 days' },
+    { name: 'Ferrous Sulfate (Iron)', dosage: '200 mg', freq: 'Once daily with meals', dur: '60 days' },
+    { name: 'Calcium Carbonate', dosage: '500 mg', freq: 'Twice daily', dur: '60 days' },
+    { name: 'Vitamin C', dosage: '100 mg', freq: 'Once daily', dur: '30 days' },
+  ];
+
+  const applyPreset = (p) => {
+    setForm((prev) => ({
+      ...prev,
+      prescriptions: [...prev.prescriptions, { medicineName: p.name, dosage: p.dosage, frequency: p.freq, duration: p.dur }],
+    }));
+  };
+
+  const addRx = () =>
+    setForm((p) => ({
+      ...p,
+      prescriptions: [...p.prescriptions, { medicineName: '', dosage: '', frequency: '', duration: '' }],
+    }));
+
+  const removeRx = (i) =>
+    setForm((p) => ({
+      ...p,
+      prescriptions: p.prescriptions.filter((_, j) => j !== i),
+    }));
+
+  const updateRx = (i, key, val) =>
+    setForm((p) => ({
+      ...p,
+      prescriptions: p.prescriptions.map((rx, j) => (j === i ? { ...rx, [key]: val } : rx)),
+    }));
+
+  const save = async () => {
+    const errs = {};
+    if (!form.diagnosis || form.diagnosis.trim().length < 3) {
+      errs.diagnosis = 'Diagnosis summary is required (at least 3 characters).';
+    }
+    const nonEmptyRx = form.prescriptions.filter(
+      (rx) => rx.medicineName.trim() || rx.dosage.trim() || rx.frequency.trim() || rx.duration.trim()
+    );
+    const incompleteIdx = nonEmptyRx.findIndex(
+      (rx) => !rx.medicineName.trim() || !rx.dosage.trim() || !rx.frequency.trim() || !rx.duration.trim()
+    );
+    if (incompleteIdx !== -1) {
+      errs.prescriptions = 'Complete all fields (Medicine, Dosage, Frequency, Duration) for each prescription row.';
+    }
+    if (Object.keys(errs).length > 0) {
+      setErrors(errs);
+      toast.warning('Validation Error', errs.diagnosis || errs.prescriptions);
+      return;
+    }
+    setErrors({});
+    setSaving(true);
+    try {
+      await api.createDiagnosis({
+        appointmentId: appointment.appointmentId,
+        doctorId: user.doctor_id,
+        diagnosis: form.diagnosis.trim(),
+        notes: (form.notes || '').trim(),
+        prescriptions: nonEmptyRx,
+      });
+      toast.success('Diagnosis Recorded', 'Diagnosis and prescription saved successfully.');
+      setDone(true);
+    } catch (err) {
+      toast.error('Save Failed', err?.message || 'Unable to save clinical diagnosis.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (done) {
+    return (
+      <div className="card-modern" style={{ textAlign: 'center', padding: '4rem 2rem' }}>
+        <CheckCircle2 size={56} color="var(--emerald-500)" style={{ margin: '0 auto 1.5rem' }} />
+        <h2 style={{ fontSize: '1.6rem', fontWeight: 800, marginBottom: '0.5rem' }}>Diagnosis Recorded Successfully!</h2>
+        <p style={{ color: 'var(--slate-500)', marginBottom: '1.5rem' }}>
+          Appointment has been completed and digital prescription sent to the patient portal.
+        </p>
+        <button className="btn-primary" onClick={onBack}>
+          ← Back to Appointments Schedule
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1><Stethoscope size={28} color="var(--indigo-500)" /> Patient Clinical Diagnosis & Prescription</h1>
+          <p>Consultation for {appointment.motherName} on {appointment.appointmentDate} at {appointment.appointmentTime}</p>
+        </div>
+        <button className="btn-secondary" onClick={onBack}>← Back</button>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', marginBottom: '1.5rem' }}>
+        <div className="card-modern">
+          <div className="card-modern-header">
+            <h2>Appointment Consultation Context</h2>
+          </div>
+          <div className="card-modern-body">
+            <div style={{ fontSize: '0.9rem', lineHeight: 1.8 }}>
+              <div>Patient: <strong>{appointment.motherName}</strong></div>
+              <div>Consultation Reason: <strong>{appointment.reason}</strong></div>
+              <div>Time: <strong>{appointment.appointmentDate} ({appointment.appointmentTime})</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <div className="card-modern">
+          <div className="card-modern-header">
+            <h2>Diagnosis & Clinical Observations</h2>
+          </div>
+          <div className="card-modern-body">
+            <div className="form-group">
+              <label>Diagnosis Summary *</label>
+              <textarea
+                rows={2}
+                value={form.diagnosis}
+                className={errors.diagnosis ? 'input-error' : ''}
+                onChange={(e) => { setForm((p) => ({ ...p, diagnosis: e.target.value })); setErrors((p) => ({ ...p, diagnosis: '' })); }}
+                placeholder="e.g. Normal Intrauterine Pregnancy, 26 Weeks with Stable Vitals..."
+              />
+              {errors.diagnosis && <span className="field-error">{errors.diagnosis}</span>}
+            </div>
+            <div className="form-group">
+              <label>Clinical Notes & Follow-up Instructions</label>
+              <textarea
+                rows={3}
+                value={form.notes}
+                onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
+                placeholder="e.g. Recommended routine blood count next week, continue iron supplements..."
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Prescription Pad with 1-Click Presets */}
+      <div className="card-modern">
+        <div className="card-modern-header">
+          <h2><Pill size={18} color="var(--rose-500)" /> Digital Prescription Pad</h2>
+          <button className="btn-secondary btn-sm" onClick={addRx}>+ Add Custom Medicine</button>
+        </div>
+        <div className="card-modern-body">
+          <div style={{ marginBottom: '1rem' }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--slate-500)', display: 'block', marginBottom: '0.5rem' }}>
+              1-Click Antenatal Medication Presets:
+            </span>
+            <div className="preset-chips-container">
+              {presets.map((p, idx) => (
+                <button key={idx} type="button" className="preset-chip" onClick={() => applyPreset(p)}>
+                  <Plus size={13} /> {p.name} ({p.dosage})
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            {form.prescriptions.map((rx, i) => (
+              <div
+                key={i}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '2fr 1.2fr 2fr 1.5fr auto',
+                  gap: '0.75rem',
+                  alignItems: 'center',
+                  padding: '0.75rem',
+                  background: 'var(--slate-50)',
+                  borderRadius: 'var(--radius-md)',
+                }}
+              >
+                <div>
+                  <label style={{ fontSize: '0.72rem', color: 'var(--slate-500)' }}>Medicine</label>
+                  <input
+                    value={rx.medicineName}
+                    onChange={(e) => updateRx(i, 'medicineName', e.target.value)}
+                    placeholder="Medicine Name"
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.72rem', color: 'var(--slate-500)' }}>Dosage</label>
+                  <input
+                    value={rx.dosage}
+                    onChange={(e) => updateRx(i, 'dosage', e.target.value)}
+                    placeholder="e.g. 5 mg"
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.72rem', color: 'var(--slate-500)' }}>Frequency</label>
+                  <input
+                    value={rx.frequency}
+                    onChange={(e) => updateRx(i, 'frequency', e.target.value)}
+                    placeholder="e.g. Daily"
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.72rem', color: 'var(--slate-500)' }}>Duration</label>
+                  <input
+                    value={rx.duration}
+                    onChange={(e) => updateRx(i, 'duration', e.target.value)}
+                    placeholder="e.g. 30 days"
+                  />
+                </div>
+                <div>
+                  <button
+                    className="btn-secondary btn-sm"
+                    style={{ color: 'var(--rose-600)', marginTop: 16 }}
+                    onClick={() => removeRx(i)}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ marginTop: '2rem', textAlign: 'right' }}>
+            <button className="btn-primary" onClick={save} disabled={saving}>
+              <CheckCircle2 size={16} /> {saving ? 'Finalizing Diagnosis...' : 'Save Diagnosis & Complete Appointment'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   CONTENT CMS (Health Articles, Exercises, Nutrition Guides)
+   ═══════════════════════════════════════════════════════════════════════════ */
+function ContentCMS({ title, icon: Icon, fetchFn, createFn, updateFn, deleteFn, onBack }) {
+  const toast = useToast();
+  const refreshKey = React.useContext(RefreshContext);
+  const [data, setData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [modal, setModal] = useState(null);
+  const [form, setForm] = useState({});
+  const [formErrors, setFormErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [confirmDeleteItem, setConfirmDeleteItem] = useState(null);
+  const hasLoadedRef = useRef(false);
+
+  const load = useCallback(() => {
+    if (!hasLoadedRef.current) setLoading(true);
+    setLoadError('');
+    fetchFn()
+      .then((d) => {
+        setData(Array.isArray(d) ? d : []);
+        hasLoadedRef.current = true;
+        setLoading(false);
+      })
+      .catch((err) => {
+        setLoadError(err?.message || `Unable to load ${title.toLowerCase()}.`);
+        hasLoadedRef.current = true;
+        setLoading(false);
+      });
+  }, [fetchFn, title]);
+
+  useEffect(() => {
+    load();
+  }, [load, refreshKey]);
+
+  const openAdd = () => {
+    setForm({});
+    setFormErrors({});
+    setModal('add');
+  };
+  const openEdit = (item) => {
+    setForm({ ...item });
+    setFormErrors({});
+    setModal(item);
+  };
+  const close = () => {
+    setModal(null);
+    setFormErrors({});
+  };
+
+  const descKey = title === 'Health Articles' ? 'content' : 'description';
+
+  const save = async () => {
+    const errs = {};
+    if (!form.title || form.title.trim().length < 3) {
+      errs.title = 'Title is required (at least 3 characters).';
+    }
+    if (!form[descKey] || form[descKey].trim().length < 10) {
+      errs[descKey] = 'Description is required (at least 10 characters).';
+    }
+    if (form.imageUrl && form.imageUrl.trim() && !isValidUrl(form.imageUrl.trim())) {
+      errs.imageUrl = 'Enter a valid image URL starting with http:// or https://.';
+    }
+    if (Object.keys(errs).length > 0) {
+      setFormErrors(errs);
+      return;
+    }
+    setFormErrors({});
+    setSaving(true);
+    try {
+      const payload = {
+        ...form,
+        title: form.title.trim(),
+        [descKey]: form[descKey].trim(),
+        imageUrl: form.imageUrl ? form.imageUrl.trim() : '',
+      };
+      if (modal === 'add') {
+        await createFn(payload);
+        toast.success('Resource Published', `${title.slice(0, -1)} created successfully.`);
+      } else {
+        await updateFn(modal.articleId || modal.exerciseId || modal.nutritionId, payload);
+        toast.success('Resource Updated', `${title.slice(0, -1)} updated successfully.`);
+      }
+      close();
+      load();
+    } catch (err) {
+      toast.error('Save Failed', err?.message || 'Unable to save resource.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDeleteItem) return;
+    try {
+      await deleteFn(confirmDeleteItem.articleId || confirmDeleteItem.exerciseId || confirmDeleteItem.nutritionId);
+      toast.info('Resource Deleted', 'The resource item has been removed.');
+      setConfirmDeleteItem(null);
+      load();
+    } catch (err) {
+      toast.error('Delete Failed', err?.message || 'Unable to delete resource.');
+    }
+  };
+
+  return (
+    <>
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1><Icon size={28} color="var(--rose-500)" /> {title} CMS</h1>
+          <p>Educational articles, prenatal guides, and health awareness content</p>
+        </div>
+        <div className="btn-group">
+          {onBack && (
+            <button className="btn-secondary" onClick={onBack}>
+              <ArrowLeft size={16} /> Back
+            </button>
+          )}
+          <button className="btn-primary" onClick={openAdd}>
+            <Plus size={16} /> Add New Entry
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <LoadingSpinner />
+      ) : loadError && data.length === 0 ? (
+        <ErrorState message={loadError} onRetry={load} />
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1.5rem' }}>
+          {data.map((item, i) => (
+            <div className="card-modern" key={i}>
+              {item.imageUrl && (
+                <img
+                  src={item.imageUrl}
+                  alt={item.title}
+                  style={{ width: '100%', height: '180px', objectFit: 'cover' }}
+                  onError={(e) => (e.target.style.display = 'none')}
+                />
+              )}
+              <div className="card-modern-body">
+                <h3 style={{ fontSize: '1.15rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--slate-900)' }}>
+                  {item.title}
+                </h3>
+                <p style={{ fontSize: '0.88rem', color: 'var(--slate-600)', lineHeight: 1.6, marginBottom: '1.25rem' }}>
+                  {item[descKey]}
+                </p>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--slate-100)', paddingTop: '0.75rem' }}>
+                  <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>{item.createdAt}</span>
+                  <div className="btn-group">
+                    <button className="btn-secondary btn-sm" onClick={() => openEdit(item)}>
+                      <Edit3 size={13} />
+                    </button>
+                    <button className="btn-secondary btn-sm" style={{ color: 'var(--rose-600)' }} onClick={() => setConfirmDeleteItem(item)}>
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {modal !== null && (
+        <Modal
+          title={modal === 'add' ? `Add ${title.slice(0, -1)}` : 'Edit Resource'}
+          onClose={close}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={close}>Cancel</button>
+              <button className="btn-primary" onClick={save} disabled={saving}>
+                {saving ? 'Publishing...' : 'Publish'}
+              </button>
+            </>
+          }
+        >
+          <div className="form-group">
+            <label>Title *</label>
+            <input
+              value={form.title || ''}
+              className={formErrors.title ? 'input-error' : ''}
+              onChange={(e) => { setForm((p) => ({ ...p, title: e.target.value })); setFormErrors((p) => ({ ...p, title: '' })); }}
+            />
+            {formErrors.title && <span className="field-error">{formErrors.title}</span>}
+          </div>
+          <div className="form-group">
+            <label>{title === 'Health Articles' ? 'Full Article Content *' : 'Guideline Description *'}</label>
+            <textarea
+              rows={4}
+              value={form[descKey] || ''}
+              className={formErrors[descKey] ? 'input-error' : ''}
+              onChange={(e) => { setForm((p) => ({ ...p, [descKey]: e.target.value })); setFormErrors((p) => ({ ...p, [descKey]: '' })); }}
+            />
+            {formErrors[descKey] && <span className="field-error">{formErrors[descKey]}</span>}
+          </div>
+          <div className="form-group">
+            <label>Cover Image URL (Optional)</label>
+            <input
+              value={form.imageUrl || ''}
+              className={formErrors.imageUrl ? 'input-error' : ''}
+              onChange={(e) => { setForm((p) => ({ ...p, imageUrl: e.target.value })); setFormErrors((p) => ({ ...p, imageUrl: '' })); }}
+              placeholder="https://..."
+            />
+            {formErrors.imageUrl && <span className="field-error">{formErrors.imageUrl}</span>}
+          </div>
+        </Modal>
+      )}
+
+      {confirmDeleteItem && (
+        <ConfirmModal
+          title="Delete Resource"
+          message={`Are you sure you want to delete "${confirmDeleteItem.title}"? This action cannot be undone.`}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setConfirmDeleteItem(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   NOTIFICATIONS CENTER & BROADCASTS
+   ═══════════════════════════════════════════════════════════════════════════ */
+function NotificationsCenter({ onBack }) {
+  const toast = useToast();
+  const refreshKey = React.useContext(RefreshContext);
+  const [data, setData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [showModal, setShowModal] = useState(false);
+  const [form, setForm] = useState({ title: '', message: '' });
+  const [formErrors, setFormErrors] = useState({});
+  const [sending, setSending] = useState(false);
+  const hasLoadedRef = useRef(false);
+
+  const load = useCallback(() => {
+    if (!hasLoadedRef.current) setLoading(true);
+    setLoadError('');
+    api.getNotifications()
+      .then((d) => {
+        setData(Array.isArray(d) ? d : []);
+        hasLoadedRef.current = true;
+        setLoading(false);
+      })
+      .catch((err) => {
+        setLoadError(err?.message || 'Unable to load notifications.');
+        hasLoadedRef.current = true;
+        setLoading(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load, refreshKey]);
+
+  const send = async () => {
+    const errs = {};
+    if (!form.title || form.title.trim().length < 3) {
+      errs.title = 'Announcement title is required (at least 3 characters).';
+    }
+    if (!form.message || form.message.trim().length < 5) {
+      errs.message = 'Message details are required (at least 5 characters).';
+    }
+    if (Object.keys(errs).length > 0) {
+      setFormErrors(errs);
+      return;
+    }
+    setFormErrors({});
+    setSending(true);
+    try {
+      await api.sendBroadcastNotification({
+        title: form.title.trim(),
+        message: form.message.trim(),
+      });
+      toast.success('Broadcast Sent', 'Announcement has been dispatched to all recipients.');
+      setShowModal(false);
+      setForm({ title: '', message: '' });
+      load();
+    } catch (err) {
+      toast.error('Broadcast Failed', err?.message || 'Unable to send broadcast notification.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1><Bell size={28} color="var(--rose-500)" /> Healthcare Notifications Center</h1>
+          <p>National broadcasts, clinic reminders, and urgent medical alerts</p>
+        </div>
+        <div className="btn-group">
+          {onBack && (
+            <button className="btn-secondary" onClick={onBack}>
+              <ArrowLeft size={16} /> Back
+            </button>
+          )}
+          <button className="btn-primary" onClick={() => setShowModal(true)}>
+            <Send size={16} /> Broadcast Alert
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <LoadingSpinner />
+      ) : loadError && data.length === 0 ? (
+        <ErrorState message={loadError} onRetry={load} />
+      ) : (
+        <div className="card-modern">
+          <div className="table-responsive">
+            <table className="modern-table">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Message Content</th>
+                  <th>Type</th>
+                  <th>Timestamp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.map((n, i) => (
+                  <tr key={i}>
+                    <td style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{n.title}</td>
+                    <td style={{ maxWidth: 350 }}>{n.message}</td>
+                    <td>
+                      <span className={`badge-pill ${n.type === 'Urgent Alert' ? 'high-risk' : n.type === 'Broadcast' ? 'completed' : 'active'}`}>
+                        {n.type}{n.recipientCount > 1 ? ` (${n.recipientCount} mothers)` : ''}
+                      </span>
+                    </td>
+                    <td>{n.createdAt}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {showModal && (
+        <Modal
+          title="Send National Broadcast Announcement"
+          onClose={() => { setShowModal(false); setFormErrors({}); }}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => { setShowModal(false); setFormErrors({}); }}>Cancel</button>
+              <button className="btn-primary" onClick={send} disabled={sending}>
+                {sending ? 'Sending...' : 'Send Broadcast'}
+              </button>
+            </>
+          }
+        >
+          <div className="form-group">
+            <label>Announcement Title *</label>
+            <input
+              value={form.title}
+              className={formErrors.title ? 'input-error' : ''}
+              onChange={(e) => { setForm((p) => ({ ...p, title: e.target.value })); setFormErrors((p) => ({ ...p, title: '' })); }}
+              placeholder="e.g. Free Tetanus Vaccine Booster Drive"
+            />
+            {formErrors.title && <span className="field-error">{formErrors.title}</span>}
+          </div>
+          <div className="form-group">
+            <label>Message Details *</label>
+            <textarea
+              rows={4}
+              value={form.message}
+              className={formErrors.message ? 'input-error' : ''}
+              onChange={(e) => { setForm((p) => ({ ...p, message: e.target.value })); setFormErrors((p) => ({ ...p, message: '' })); }}
+              placeholder="Enter announcement instructions..."
+            />
+            {formErrors.message && <span className="field-error">{formErrors.message}</span>}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   FEEDBACK REVIEWS
+   ═══════════════════════════════════════════════════════════════════════════ */
