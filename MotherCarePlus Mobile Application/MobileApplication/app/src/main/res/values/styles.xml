@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Title text (welcome) -->
+    <style name="TitleText" parent="TextAppearance.MaterialComponents.Headline6">
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <!-- Subtitle text -->
+    <style name="SubtitleText" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textColor">@color/text_secondary</item>
+    </style>
+
+    <!-- Links (sign up / forgot password) -->
+    <style name="LinkText" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textColor">@color/mothercare_purple</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <!-- Quick action button style -->
+    <style name="QuickActionButton" parent="Widget.AppCompat.Button">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">100dp</item>
+        <item name="android:background">@drawable/quick_action_background</item>
+        <item name="android:elevation">2dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">8dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:textColor">@color/text_secondary</item>
+    </style>
+
+    <!-- Shared card style for medication / prescription items -->
+    <style name="QuickActionCard" parent="Widget.MaterialComponents.CardView">
+        <item name="cardBackgroundColor">@android:color/white</item>
+        <item name="cardElevation">4dp</item>
+        <item name="cardCornerRadius">24dp</item>
+        <item name="android:layout_marginBottom">24dp</item>
+        <item name="android:paddingLeft">32dp</item>
+        <item name="android:paddingTop">28dp</item>
+        <item name="android:paddingRight">32dp</item>
+        <item name="android:paddingBottom">28dp</item>
+    </style>
+
+    <style name="ProfileSectionTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">#985AB5</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:layout_marginTop">22dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+    </style>
+    <style name="ProfileInput">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:background">@drawable/edittext_background</item>
+        <item name="android:textColor">#3D3045</item>
+        <item name="android:textColorHint">#8D8292</item>
+    </style>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!-- Light input field: soft lavender fill with purple border -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#F8F0FF" />
+    <stroke
+        android:width="1.5dp"
+        android:color="#D4B8E8" />
+    <corners android:radius="16dp" />
+</shape>
