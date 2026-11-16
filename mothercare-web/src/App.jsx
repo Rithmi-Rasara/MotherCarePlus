@@ -3661,3 +3661,1273 @@ function NotificationsCenter({ onBack }) {
 /* ═══════════════════════════════════════════════════════════════════════════
    FEEDBACK REVIEWS
    ═══════════════════════════════════════════════════════════════════════════ */
+function FeedbackPage({ onBack, isAdmin = true }) {
+  const toast = useToast();
+  const refreshKey = React.useContext(RefreshContext);
+  const [data, setData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [confirmDeleteFeedback, setConfirmDeleteFeedback] = useState(null);
+  const hasLoadedRef = useRef(false);
+
+  const load = useCallback(() => {
+    if (!hasLoadedRef.current) setLoading(true);
+    setLoadError('');
+    api.getFeedback()
+      .then((d) => {
+        setData(Array.isArray(d) ? d : []);
+        hasLoadedRef.current = true;
+        setLoading(false);
+      })
+      .catch((err) => {
+        setLoadError(err?.message || 'Unable to load patient feedback.');
+        hasLoadedRef.current = true;
+        setLoading(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load, refreshKey]);
+
+  const handleDeleteFeedback = async () => {
+    if (!isAdmin || !confirmDeleteFeedback) return;
+    try {
+      await api.deleteFeedback(confirmDeleteFeedback.feedbackId);
+      toast.info('Feedback Deleted', 'The patient feedback review has been removed.');
+      setConfirmDeleteFeedback(null);
+      load();
+    } catch (e) {
+      toast.error('Delete Failed', e.message || 'Unable to delete feedback.');
+    }
+  };
+
+  return (
+    <>
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1><Star size={28} color="var(--amber-500)" /> Patient Feedback & Care Reviews</h1>
+          <p>Verified mother testimonials and maternal health quality feedback</p>
+        </div>
+        {onBack && (
+          <button className="btn-secondary" onClick={onBack}>
+            <ArrowLeft size={16} /> Back
+          </button>
+        )}
+      </div>
+
+      {loading ? (
+        <LoadingSpinner />
+      ) : loadError && data.length === 0 ? (
+        <ErrorState message={loadError} onRetry={load} />
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1.5rem' }}>
+          {data.map((f, i) => (
+            <div className="card-modern" key={f.feedbackId || i}>
+              <div className="card-modern-body">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                  <h3 style={{ fontSize: '1.1rem', fontWeight: 700 }}>{f.motherName}</h3>
+                  <div style={{ color: 'var(--amber-500)', fontSize: '1.1rem' }}>
+                    {'★'.repeat(f.rating || 5)}{'☆'.repeat(5 - (f.rating || 5))}
+                  </div>
+                </div>
+                <p style={{ fontSize: '0.88rem', color: 'var(--slate-600)', lineHeight: 1.6, marginBottom: '1rem' }}>
+                  "{f.message}"
+                </p>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', color: 'var(--slate-400)', borderTop: '1px solid var(--slate-100)', paddingTop: '0.5rem' }}>
+                  <span>Submitted on {f.createdAt}</span>
+                  {isAdmin && (
+                    <button
+                      className="btn-secondary btn-sm"
+                      style={{ color: 'var(--rose-600)' }}
+                      onClick={() => setConfirmDeleteFeedback(f)}
+                      title="Delete Feedback"
+                    >
+                      <Trash2 size={14} /> Delete
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {isAdmin && confirmDeleteFeedback && (
+        <ConfirmModal
+          title="Delete Feedback"
+          message={`Are you sure you want to delete feedback from ${confirmDeleteFeedback.motherName}? This action cannot be undone.`}
+          confirmLabel="Delete Feedback"
+          onConfirm={handleDeleteFeedback}
+          onCancel={() => setConfirmDeleteFeedback(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   UNIFIED USER PROFILE MODAL (Admin & Doctor Account Management)
+   ═══════════════════════════════════════════════════════════════════════════ */
+function UserProfileModal({ user, onClose, onUpdateUser }) {
+  const toast = useToast();
+  const isAdmin = user.role === 'admin';
+  const [profile, setProfile] = useState({
+    name: user.name || '',
+    email: user.email || '',
+    phone: user.phone || '0771234567',
+    specialization: user.specialization || (isAdmin ? 'System Administrator' : 'Consultant Obstetrician & Gynaecologist'),
+    photoUrl: user.photoUrl || '',
+    password: '',
+    confirmPassword: '',
+  });
+  const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [successMsg, setSuccessMsg] = useState(false);
+
+  useEffect(() => {
+    if (isAdmin && user.admin_id) {
+      api.getAdminProfile(user.admin_id).then((adm) => {
+        if (adm) {
+          setProfile((p) => ({
+            ...p,
+            name: adm.name || p.name,
+            email: adm.email || p.email,
+            phone: adm.phone || p.phone,
+            photoUrl: adm.photoUrl !== undefined && adm.photoUrl !== null ? adm.photoUrl : p.photoUrl,
+          }));
+        }
+      }).catch(() => { });
+    } else if (!isAdmin && user.doctor_id) {
+      api.getDoctorProfile(user.doctor_id).then((doc) => {
+        if (doc) {
+          setProfile((p) => ({
+            ...p,
+            name: doc.name || p.name,
+            email: doc.email || p.email,
+            phone: doc.phone || p.phone,
+            specialization: doc.specialization || p.specialization,
+            photoUrl: doc.photoUrl !== undefined && doc.photoUrl !== null ? doc.photoUrl : p.photoUrl,
+          }));
+        }
+      }).catch(() => { });
+    }
+  }, [isAdmin, user.admin_id, user.doctor_id]);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSubmitError('');
+    const errs = {};
+    if (!profile.name || profile.name.trim().length < 2) {
+      errs.name = 'Full display name is required (at least 2 characters).';
+    }
+    if (!profile.email || !isValidEmail(profile.email)) {
+      errs.email = 'Enter a valid official email address.';
+    }
+    if (!profile.phone || !isValidPhone(profile.phone)) {
+      errs.phone = 'Enter a valid phone number (e.g. 0771234567).';
+    }
+    if (!isAdmin && (!profile.specialization || !profile.specialization.trim())) {
+      errs.specialization = 'Clinical specialization is required.';
+    }
+    if (profile.password && profile.password.length < 6) {
+      errs.password = 'New password must be at least 6 characters.';
+    }
+    if (profile.password && profile.password !== profile.confirmPassword) {
+      errs.confirmPassword = 'Passwords do not match.';
+    }
+    if (Object.keys(errs).length > 0) {
+      setErrors(errs);
+      return;
+    }
+    setErrors({});
+    setSaving(true);
+    try {
+      const updatedUser = {
+        ...user,
+        name: profile.name.trim(),
+        email: profile.email.trim(),
+        phone: profile.phone.trim(),
+        specialization: profile.specialization.trim(),
+        photoUrl: profile.photoUrl || '',
+      };
+
+      if (isAdmin && user.admin_id) {
+        const adminPayload = {
+          name: updatedUser.name,
+          email: updatedUser.email,
+          phone: updatedUser.phone,
+          photoUrl: updatedUser.photoUrl,
+        };
+        if (profile.password) {
+          adminPayload.password = profile.password;
+        }
+        await api.updateAdminProfile(user.admin_id, adminPayload);
+      } else if (!isAdmin && user.doctor_id) {
+        const docPayload = {
+          name: updatedUser.name,
+          email: updatedUser.email,
+          phone: updatedUser.phone,
+          specialization: updatedUser.specialization,
+          photoUrl: updatedUser.photoUrl,
+        };
+        if (profile.password) {
+          docPayload.password = profile.password;
+        }
+        await api.updateDoctorProfile(user.doctor_id, docPayload);
+      }
+
+      if (onUpdateUser) {
+        onUpdateUser(updatedUser);
+      }
+
+      toast.success('Profile Saved', 'Your account profile has been updated.');
+      setSuccessMsg(true);
+      setTimeout(() => {
+        setSuccessMsg(false);
+        onClose();
+      }, 1200);
+    } catch (err) {
+      const msg = err?.message || 'Unable to save profile changes.';
+      setSubmitError(msg);
+      toast.error('Update Failed', msg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const initials = (profile.name || user.name || 'MC')
+    .split(' ')
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+  return (
+    <Modal
+      title={isAdmin ? 'Administrator Profile & Account' : 'Doctor Profile & Clinical Credentials'}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn-secondary" onClick={onClose} type="button">Cancel</button>
+          <button className="btn-primary" onClick={handleSave} disabled={saving} type="button">
+            {saving ? 'Saving...' : 'Save Profile Changes'}
+          </button>
+        </>
+      }
+    >
+      {submitError && <div className="error-banner">{submitError}</div>}
+
+      {successMsg && (
+        <div
+          style={{
+            background: 'var(--emerald-50)',
+            color: 'var(--emerald-600)',
+            border: '1px solid var(--emerald-200)',
+            padding: '0.75rem 1rem',
+            borderRadius: 'var(--radius-md)',
+            marginBottom: '1rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            fontWeight: 600,
+            fontSize: '0.88rem',
+          }}
+        >
+          <CheckCircle2 size={16} /> Profile credentials updated successfully!
+        </div>
+      )}
+
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '1rem',
+          padding: '1rem',
+          background: 'var(--slate-50)',
+          borderRadius: 'var(--radius-md)',
+          marginBottom: '1.25rem',
+          border: '1px solid var(--slate-100)',
+        }}
+      >
+        <AvatarCircle
+          name={profile.name || user.name}
+          photoUrl={profile.photoUrl}
+          size={64}
+          fontSize="1.4rem"
+          gradient="var(--grad-sunset)"
+          style={{ boxShadow: 'var(--shadow-rose)' }}
+        />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--slate-900)', margin: 0 }}>
+            {profile.name}
+          </h3>
+          <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--slate-500)' }}>
+            {isAdmin ? 'System Administrator • MotherCare+ HQ' : profile.specialization}
+          </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.45rem', flexWrap: 'wrap' }}>
+            <span className="badge-pill active" style={{ fontSize: '0.7rem' }}>
+              {isAdmin ? 'Super Admin Access' : 'Board Certified Specialist'}
+            </span>
+            <label className="btn-secondary btn-sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.2rem 0.55rem', fontSize: '0.72rem' }}>
+              <Camera size={12} /> {profile.photoUrl ? 'Change Photo' : 'Add Photo'}
+              <input
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const fileErr = validateImageFile(file);
+                  if (fileErr) {
+                    toast.error('Invalid Image', fileErr);
+                    e.target.value = '';
+                    return;
+                  }
+                  try {
+                    const dataUrl = await readImageAsDataUrl(file);
+                    setProfile((p) => ({ ...p, photoUrl: dataUrl }));
+                  } catch (err) {
+                    toast.error('Image Error', err?.message || 'Failed to load selected image.');
+                  }
+                }}
+              />
+            </label>
+            {profile.photoUrl && (
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                style={{ color: 'var(--rose-600)', padding: '0.2rem 0.55rem', fontSize: '0.72rem' }}
+                onClick={() => setProfile((p) => ({ ...p, photoUrl: '' }))}
+              >
+                Remove
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <form noValidate onSubmit={handleSave}>
+        <div className="form-group">
+          <label>Full Display Name *</label>
+          <input
+            value={profile.name}
+            className={errors.name ? 'input-error' : ''}
+            onChange={(e) => { setProfile((p) => ({ ...p, name: e.target.value })); setErrors((p) => ({ ...p, name: '' })); }}
+            placeholder="e.g. Dr. Nimal Wickramasinghe"
+          />
+          {errors.name && <span className="field-error">{errors.name}</span>}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <div className="form-group">
+            <label>Official Email Address *</label>
+            <input
+              type="email"
+              value={profile.email}
+              className={errors.email ? 'input-error' : ''}
+              onChange={(e) => { setProfile((p) => ({ ...p, email: e.target.value })); setErrors((p) => ({ ...p, email: '' })); }}
+              placeholder="e.g. doctor@mothercare.lk"
+            />
+            {errors.email && <span className="field-error">{errors.email}</span>}
+          </div>
+          <div className="form-group">
+            <label>Contact Phone Number *</label>
+            <input
+              value={profile.phone}
+              className={errors.phone ? 'input-error' : ''}
+              onChange={(e) => { setProfile((p) => ({ ...p, phone: e.target.value })); setErrors((p) => ({ ...p, phone: '' })); }}
+              placeholder="e.g. 0771234567"
+            />
+            {errors.phone && <span className="field-error">{errors.phone}</span>}
+          </div>
+        </div>
+
+        {!isAdmin && (
+          <div className="form-group">
+            <label>Clinical Specialization / Department *</label>
+            <input
+              value={profile.specialization}
+              className={errors.specialization ? 'input-error' : ''}
+              onChange={(e) => { setProfile((p) => ({ ...p, specialization: e.target.value })); setErrors((p) => ({ ...p, specialization: '' })); }}
+              placeholder="e.g. Consultant Obstetrician & Gynaecologist"
+            />
+            {errors.specialization && <span className="field-error">{errors.specialization}</span>}
+          </div>
+        )}
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <div className="form-group">
+            <label>Update Password (Optional)</label>
+            <input
+              type="password"
+              value={profile.password}
+              className={errors.password ? 'input-error' : ''}
+              onChange={(e) => { setProfile((p) => ({ ...p, password: e.target.value })); setErrors((p) => ({ ...p, password: '', confirmPassword: '' })); }}
+              placeholder="Leave blank to keep existing"
+            />
+            {errors.password && <span className="field-error">{errors.password}</span>}
+          </div>
+          <div className="form-group">
+            <label>Re-enter New Password</label>
+            <input
+              type="password"
+              value={profile.confirmPassword}
+              className={errors.confirmPassword ? 'input-error' : ''}
+              onChange={(e) => { setProfile((p) => ({ ...p, confirmPassword: e.target.value })); setErrors((p) => ({ ...p, confirmPassword: '' })); }}
+              placeholder="Re-enter new password"
+            />
+            {errors.confirmPassword && <span className="field-error">{errors.confirmPassword}</span>}
+          </div>
+        </div>
+
+        <div
+          style={{
+            fontSize: '0.78rem',
+            color: 'var(--slate-500)',
+            background: 'var(--slate-50)',
+            padding: '0.65rem 0.85rem',
+            borderRadius: 'var(--radius-sm)',
+            border: '1px dashed var(--slate-200)',
+            marginTop: '0.5rem',
+          }}
+        >
+          {isAdmin ? (
+            <span><strong>Administrator Privilege:</strong> Full administrative rights to manage hospital records, user accounts, and maternal health registries.</span>
+          ) : (
+            <span><strong>Clinical License:</strong> SLMC #48291 Verified. Changes reflect on digital prescriptions and patient consultation notes.</span>
+          )}
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DOCTOR DASHBOARD (Clinical Workflow View)
+   ═══════════════════════════════════════════════════════════════════════════ */
+function DoctorDashboard({ user, setPage, setSelectedMother }) {
+  const refreshKey = React.useContext(RefreshContext);
+  const [stats, setStats] = useState(null);
+  const [loadError, setLoadError] = useState('');
+
+  const loadStats = useCallback(() => {
+    setLoadError('');
+    api.doctorStats(user.doctor_id)
+      .then(setStats)
+      .catch((err) => setLoadError(err?.message || 'Unable to load doctor dashboard statistics.'));
+  }, [user.doctor_id]);
+
+  useEffect(() => {
+    loadStats();
+  }, [loadStats, refreshKey]);
+
+  if (loadError && !stats) return <ErrorState message={loadError} onRetry={loadStats} />;
+  if (!stats) return <LoadingSpinner />;
+
+  return (
+    <>
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1><LayoutDashboard size={28} color="var(--rose-500)" /> Clinical Dashboard</h1>
+          <p>Welcome back, {user.name} — here is your daily patient workflow overview</p>
+        </div>
+        <button className="btn-primary" onClick={() => setPage('appointments')}>
+          <Calendar size={16} /> View Appointments
+        </button>
+      </div>
+
+      {/* KPI Stats Grid */}
+      <div className="stats-grid">
+        <div className="stat-card-modern">
+          <div className="stat-card-top">
+            <div className="stat-icon-wrapper sky"><Calendar size={22} /></div>
+            <span className="stat-trend-tag positive">Today</span>
+          </div>
+          <div className="stat-number">{stats.todayAppointmentsCount}</div>
+          <div className="stat-label-text">Today's Consultations</div>
+        </div>
+
+        <div className="stat-card-modern">
+          <div className="stat-card-top">
+            <div className="stat-icon-wrapper amber"><Clock size={22} /></div>
+            <span className="stat-trend-tag alert">Action Needed</span>
+          </div>
+          <div className="stat-number" style={{ color: 'var(--amber-600)' }}>{stats.pendingAppointmentsCount}</div>
+          <div className="stat-label-text">Pending Approvals</div>
+        </div>
+
+        <div className="stat-card-modern">
+          <div className="stat-card-top">
+            <div className="stat-icon-wrapper rose"><AlertTriangle size={22} /></div>
+            <span className="stat-trend-tag alert">Monitor</span>
+          </div>
+          <div className="stat-number" style={{ color: 'var(--rose-600)' }}>{stats.highRiskPatientsCount}</div>
+          <div className="stat-label-text">High-Risk Patients</div>
+        </div>
+
+        <div className="stat-card-modern">
+          <div className="stat-card-top">
+            <div className="stat-icon-wrapper emerald"><CheckCircle2 size={22} /></div>
+            <span className="stat-trend-tag positive">Done</span>
+          </div>
+          <div className="stat-number">{stats.completedAppointmentsCount}</div>
+          <div className="stat-label-text">Completed Consultations</div>
+        </div>
+      </div>
+
+      {/* Dual Tables */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
+        <div className="card-modern">
+          <div className="card-modern-header">
+            <h2><Calendar size={18} color="var(--sky-500)" /> Upcoming Appointments</h2>
+            <button className="btn-secondary btn-sm" onClick={() => setPage('appointments')}>View All</button>
+          </div>
+          <div className="table-responsive">
+            <table className="modern-table">
+              <thead>
+                <tr>
+                  <th>Patient</th>
+                  <th>Date & Time</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(stats.upcomingAppointments || []).map((a) => (
+                  <tr key={a.appointmentId}>
+                    <td>
+                      <div style={{ fontWeight: 700, color: 'var(--rose-600)' }}>{a.motherName}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>{a.reason}</div>
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{a.appointmentDate}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>{a.appointmentTime}</div>
+                    </td>
+                    <td><StatusBadge status={a.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="card-modern">
+          <div className="card-modern-header">
+            <h2><Users size={18} color="var(--rose-500)" /> Assigned Patients</h2>
+            <button className="btn-secondary btn-sm" onClick={() => setPage('patients')}>View All</button>
+          </div>
+          <div className="table-responsive">
+            <table className="modern-table">
+              <thead>
+                <tr>
+                  <th>Mother</th>
+                  <th>Week</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(stats.assignedPatients || []).map((m) => (
+                  <tr
+                    key={m.motherId}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => {
+                      setSelectedMother(m.motherId);
+                      setPage('patient-dossier');
+                    }}
+                  >
+                    <td>
+                      <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{m.name}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>{m.phone}</div>
+                    </td>
+                    <td><span style={{ fontWeight: 600 }}>Week {m.currentWeek || '—'}</span></td>
+                    <td><StatusBadge status={m.pregnancyStatus || m.riskLevel} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   MAIN APP ORCHESTRATOR
+   ═══════════════════════════════════════════════════════════════════════════ */
+function AppContent() {
+  const toast = useToast();
+  const [user, setUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('mc_user')) || null;
+    } catch {
+      return null;
+    }
+  });
+  const [authView, setAuthView] = useState('landing'); // 'landing' | 'login'
+
+  const [page, setPage] = useState('dashboard');
+  const [pageHistory, setPageHistory] = useState([]);
+  const [selectedMother, setSelectedMother] = useState(null);
+  const [selectedAppointment, setSelectedAppointment] = useState(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [newMotherModal, setNewMotherModal] = useState(false);
+  const [newMotherForm, setNewMotherForm] = useState({});
+  const [newMotherErrors, setNewMotherErrors] = useState({});
+  const [creatingMother, setCreatingMother] = useState(false);
+  const [createdMotherCreds, setCreatedMotherCreds] = useState(null);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // High risk, pending & notification counts
+  const [highRiskCount, setHighRiskCount] = useState(0);
+  const [pendingAppCount, setPendingAppCount] = useState(0);
+  const [notificationsCount, setNotificationsCount] = useState(0);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const refreshCounts = useCallback(() => {
+    if (!user) return;
+    if (user.role === 'admin') {
+      api.adminStats()
+        .then((stats) => {
+          setHighRiskCount(stats.highRiskPregnancies || 0);
+          setPendingAppCount(stats.pendingAppointments || 0);
+        })
+        .catch(() => { });
+    } else {
+      api.doctorStats(user?.doctor_id)
+        .then((stats) => {
+          setHighRiskCount(stats.highRiskPatientsCount || 0);
+          setPendingAppCount(stats.pendingAppointmentsCount || 0);
+        })
+        .catch(() => { });
+    }
+    api.getNotifications()
+      .then((list) => {
+        setNotificationsCount(Array.isArray(list) ? list.length : 0);
+      })
+      .catch(() => { });
+  }, [user]);
+
+  const handleRefresh = useCallback((silent = false) => {
+    if (!user) return;
+    setRefreshKey((k) => k + 1);
+    refreshCounts();
+    if (!silent) {
+      setIsRefreshing(true);
+      setTimeout(() => {
+        setIsRefreshing(false);
+        toast.success('Data Refreshed', 'Latest records synced from server.');
+      }, 600);
+    }
+  }, [user, refreshCounts, toast]);
+
+  useEffect(() => {
+    refreshCounts();
+  }, [page, refreshCounts]);
+
+  // Auto-sync every 15s and on tab focus so mobile app updates appear automatically
+  useEffect(() => {
+    if (!user) return;
+    const intervalId = setInterval(() => {
+      if (!document.hidden) handleRefresh(true);
+    }, 15000);
+
+    const onFocus = () => handleRefresh(true);
+    const onVisibilityChange = () => {
+      if (!document.hidden) handleRefresh(true);
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [user, handleRefresh]);
+
+  const getPageTitle = (p) => {
+    const map = {
+      dashboard: 'Dashboard Overview',
+      radar: 'High-Risk Mother Radar',
+      mothers: 'Registered Mothers',
+      patients: 'My Assigned Patients',
+      appointments: 'Clinical Appointments',
+      doctors: 'Obstetricians & Doctors',
+      midwives: 'Public Health Midwives',
+      exercises: 'Exercise & Yoga Plans',
+      nutrition: 'Nutrition & Diets',
+      notifications: 'Clinical Notifications',
+      feedback: 'Mother Feedback & Reviews',
+      'patient-dossier': 'Patient Clinical Dossier',
+      diagnose: 'Clinical Diagnosis & Rx',
+    };
+    return map[p] || 'MotherCare+';
+  };
+
+  const navigateTo = (targetPage, extra = {}) => {
+    if (targetPage !== page) {
+      setPageHistory((prev) => [...prev, page]);
+      setPage(targetPage);
+    }
+    if (extra.motherId !== undefined) setSelectedMother(extra.motherId);
+    if (extra.appointment !== undefined) setSelectedAppointment(extra.appointment);
+  };
+
+  const handleBack = () => {
+    if (page === 'patient-dossier') {
+      setSelectedMother(null);
+    }
+    if (page === 'diagnose') {
+      setSelectedAppointment(null);
+    }
+    if (pageHistory.length > 0) {
+      const prev = pageHistory[pageHistory.length - 1];
+      setPageHistory((p) => p.slice(0, -1));
+      setPage(prev);
+    } else {
+      setPage('dashboard');
+    }
+  };
+
+  const handleLogin = (u) => {
+    setUser(u);
+    localStorage.setItem('mc_user', JSON.stringify(u));
+    setPageHistory([]);
+    setPage('dashboard');
+  };
+
+  const handleLogout = () => {
+    setUser(null);
+    localStorage.removeItem('mc_user');
+    localStorage.removeItem('mc_token');
+    setPageHistory([]);
+    setPage('dashboard');
+    setAuthView('landing');
+  };
+
+  const handleCreateMother = async () => {
+    const errs = validateMotherForm(newMotherForm);
+    if (Object.keys(errs).length > 0) {
+      setNewMotherErrors(errs);
+      toast.warning('Validation Error', Object.values(errs)[0]);
+      return;
+    }
+    setNewMotherErrors({});
+    setCreatingMother(true);
+    try {
+      const payload = {
+        ...newMotherForm,
+        name: newMotherForm.name.trim(),
+        email: newMotherForm.email.trim(),
+        phone: newMotherForm.phone.trim(),
+        nic: newMotherForm.nic ? newMotherForm.nic.trim() : '',
+        address: newMotherForm.address ? newMotherForm.address.trim() : '',
+        currentWeek: newMotherForm.currentWeek ? Number(newMotherForm.currentWeek) : null,
+      };
+      const created = await api.createMother(payload);
+      toast.success('Mother Registered', `${payload.name} has been added to MotherCare+.`);
+      if (created?.tempPassword) {
+        setCreatedMotherCreds({
+          name: created.name || payload.name,
+          email: created.email || payload.email,
+          tempPassword: created.tempPassword,
+        });
+      }
+      setNewMotherModal(false);
+      setNewMotherForm({});
+      setNewMotherErrors({});
+      refreshCounts();
+      setRefreshKey((k) => k + 1);
+      navigateTo('mothers');
+    } catch (err) {
+      toast.error('Registration Failed', err.message || 'Could not register mother.');
+    } finally {
+      setCreatingMother(false);
+    }
+  };
+
+  if (!user) {
+    if (authView === 'login') {
+      return <LoginPage onLogin={handleLogin} onBackToHome={() => setAuthView('landing')} />;
+    }
+    return (
+      <LandingPage
+        user={user}
+        onSignIn={() => setAuthView('login')}
+        onEnterWorkspace={() => { }}
+      />
+    );
+  }
+
+  const isAdmin = user.role === 'admin';
+
+  const renderContent = () => {
+    if (page === 'patient-dossier' && selectedMother) {
+      return (
+        <PatientDossier
+          motherId={selectedMother}
+          onBack={handleBack}
+          isAdmin={isAdmin}
+        />
+      );
+    }
+
+    if (page === 'diagnose' && selectedAppointment) {
+      return (
+        <DiagnoseForm
+          appointment={selectedAppointment}
+          user={user}
+          onBack={handleBack}
+        />
+      );
+    }
+
+    if (page === 'radar') {
+      return (
+        <HighRiskRadar
+          setPage={navigateTo}
+          setSelectedMother={(id) => {
+            setSelectedMother(id);
+            navigateTo('patient-dossier', { motherId: id });
+          }}
+          onBack={handleBack}
+          isAdmin={isAdmin}
+          user={user}
+        />
+      );
+    }
+
+    if (page === 'dashboard') {
+      if (isAdmin) {
+        return (
+          <AdminDashboard
+            setPage={navigateTo}
+            setSelectedMother={(id) => {
+              setSelectedMother(id);
+              navigateTo('patient-dossier', { motherId: id });
+            }}
+          />
+        );
+      } else {
+        return (
+          <DoctorDashboard
+            user={user}
+            setPage={navigateTo}
+            setSelectedMother={(id) => {
+              setSelectedMother(id);
+              navigateTo('patient-dossier', { motherId: id });
+            }}
+          />
+        );
+      }
+    }
+
+    if (page === 'mothers' || page === 'patients') {
+      return (
+        <AdminMothers
+          setPage={navigateTo}
+          setSelectedMother={(id) => {
+            setSelectedMother(id);
+            navigateTo('patient-dossier', { motherId: id });
+          }}
+          onOpenNewMother={() => setNewMotherModal(true)}
+          onBack={handleBack}
+          isAdmin={isAdmin}
+          user={user}
+        />
+      );
+    }
+
+    if (page === 'appointments' && !isAdmin) {
+      return (
+        <AppointmentsView
+          isAdmin={isAdmin}
+          user={user}
+          setPage={navigateTo}
+          setSelectedMother={(id) => {
+            setSelectedMother(id);
+            navigateTo('patient-dossier', { motherId: id });
+          }}
+          setSelectedAppointment={(app) => {
+            setSelectedAppointment(app);
+            navigateTo('diagnose', { appointment: app });
+          }}
+          onBack={handleBack}
+        />
+      );
+    }
+
+    if (page === 'doctors') {
+      return (
+        <CrudPage
+          title="Doctors"
+          icon={Stethoscope}
+          fetchFn={api.getDoctors}
+          createFn={api.createDoctor}
+          updateFn={api.updateDoctor}
+          deleteFn={api.deleteDoctor}
+          idKey="doctorId"
+          onBack={handleBack}
+          allowPasswordReset={true}
+          columns={[
+            {
+              key: 'name',
+              label: 'Doctor Name',
+              render: (i) => <strong>{i.name}</strong>,
+            },
+            { key: 'specialization', label: 'Clinical Specialization' },
+            { key: 'email', label: 'Email Address' },
+            { key: 'phone', label: 'Contact Phone' },
+          ]}
+          formFields={[
+            { key: 'name', label: 'Doctor Full Name', placeholder: 'e.g. Dr. Kasun Bandara' },
+            { key: 'specialization', label: 'Clinical Specialization / Department', placeholder: 'e.g. Consultant Obstetrician & Gynaecologist' },
+            { key: 'email', label: 'Official Email Address', type: 'email', placeholder: 'e.g. doctor@mothercare.lk' },
+            { key: 'phone', label: 'Contact Phone Number', placeholder: 'e.g. 0771234567' },
+            { key: 'password', label: 'Portal Password (Default: doctor123)', type: 'password', placeholder: 'Leave blank to keep default' },
+            { key: 'confirmPassword', label: 'Re-enter Password', type: 'password', placeholder: 'Re-enter password to confirm' },
+          ]}
+        />
+      );
+    }
+
+    if (page === 'midwives') {
+      return (
+        <CrudPage
+          title="Midwives"
+          icon={HeartPulse}
+          fetchFn={api.getMidwives}
+          createFn={api.createMidwife}
+          updateFn={api.updateMidwife}
+          deleteFn={api.deleteMidwife}
+          idKey="midwifeId"
+          onBack={handleBack}
+          allowEdit={false}
+          columns={[
+            {
+              key: 'name',
+              label: 'Midwife Name',
+              render: (i) => <strong>{i.name}</strong>,
+            },
+            { key: 'area', label: 'Public Health Ward / Area' },
+            { key: 'email', label: 'Email Address' },
+            { key: 'phone', label: 'Contact Phone' },
+          ]}
+          formFields={[
+            { key: 'name', label: 'Midwife Full Name', placeholder: 'e.g. Kumari Perera' },
+            { key: 'area', label: 'Assigned Public Health Area / MOH Ward', placeholder: 'e.g. Colombo 07 - Cinnamon Gardens Ward' },
+            { key: 'email', label: 'Official Email Address', type: 'email', placeholder: 'e.g. kumari@mothercare.lk' },
+            { key: 'phone', label: 'Contact Phone Number', placeholder: 'e.g. 0761122334' },
+            { key: 'password', label: 'Portal Password (Default: midwife123)', type: 'password', placeholder: 'Leave blank to keep default' },
+            { key: 'confirmPassword', label: 'Re-enter Password', type: 'password', placeholder: 'Re-enter password to confirm' },
+          ]}
+        />
+      );
+    }
+
+    if (page === 'exercises') {
+      return (
+        <ContentCMS
+          title="Exercise Plans"
+          icon={Activity}
+          fetchFn={api.getExercisePlans}
+          createFn={api.createExercisePlan}
+          updateFn={api.updateExercisePlan}
+          deleteFn={api.deleteExercisePlan}
+          onBack={handleBack}
+        />
+      );
+    }
+
+    if (page === 'nutrition') {
+      return (
+        <ContentCMS
+          title="Nutrition Guides"
+          icon={Apple}
+          fetchFn={api.getNutritionGuides}
+          createFn={api.createNutritionGuide}
+          updateFn={api.updateNutritionGuide}
+          deleteFn={api.deleteNutritionGuide}
+          onBack={handleBack}
+        />
+      );
+    }
+
+    if (page === 'notifications') {
+      return <NotificationsCenter onBack={handleBack} />;
+    }
+
+    if (page === 'feedback') {
+      return <FeedbackPage isAdmin={isAdmin} onBack={handleBack} />;
+    }
+
+    return (
+      <AdminDashboard
+        setPage={navigateTo}
+        setSelectedMother={(id) => {
+          setSelectedMother(id);
+          navigateTo('patient-dossier', { motherId: id });
+        }}
+      />
+    );
+  };
+
+  return (
+    <div className="app-layout">
+      <Sidebar
+        user={user}
+        page={page}
+        setPage={(p) => {
+          navigateTo(p);
+          setSelectedMother(null);
+          setSelectedAppointment(null);
+        }}
+        onLogout={handleLogout}
+        onOpenProfile={() => setProfileModalOpen(true)}
+        highRiskCount={highRiskCount}
+        pendingAppCount={pendingAppCount}
+        isCollapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        isMobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
+
+      <div className={`main-wrapper ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+        <Topbar
+          user={user}
+          pageTitle={getPageTitle(page)}
+          onNewMotherClick={() => setNewMotherModal(true)}
+          notificationsCount={notificationsCount}
+          onOpenNotifications={() => navigateTo('notifications')}
+          canGoBack={page !== 'dashboard'}
+          onBack={handleBack}
+          onOpenSearch={() => setSearchOpen(true)}
+          onOpenMobile={() => setMobileMenuOpen(true)}
+          onOpenProfile={() => setProfileModalOpen(true)}
+          onRefreshCounts={refreshCounts}
+          onRefresh={() => handleRefresh(false)}
+          isRefreshing={isRefreshing}
+        />
+
+        <RefreshContext.Provider value={refreshKey}>
+          <main className="page-container">{renderContent()}</main>
+        </RefreshContext.Provider>
+      </div>
+
+      {/* Role-Aware Global Search Modal (Ctrl+K) */}
+      {searchOpen && (
+        <GlobalSearchModal
+          user={user}
+          onClose={() => setSearchOpen(false)}
+          onNavigate={(targetPage, motherId) => {
+            if (targetPage === 'patient-dossier' && motherId) {
+              setSelectedMother(motherId);
+              navigateTo('patient-dossier', { motherId });
+            } else {
+              navigateTo(targetPage);
+            }
+          }}
+        />
+      )}
+
+      {/* User Profile & Account Settings Modal (Admin & Doctor) */}
+      {profileModalOpen && (
+        <UserProfileModal
+          user={user}
+          onClose={() => setProfileModalOpen(false)}
+          onUpdateUser={(updated) => {
+            setUser(updated);
+            localStorage.setItem('mc_user', JSON.stringify(updated));
+          }}
+        />
+      )}
+
+      {/* New Mother Registration Modal */}
+      {newMotherModal && (
+        <Modal
+          title="Register Pregnant Mother into System"
+          onClose={() => { setNewMotherModal(false); setNewMotherErrors({}); }}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => { setNewMotherModal(false); setNewMotherErrors({}); }}>Cancel</button>
+              <button className="btn-primary" onClick={handleCreateMother} disabled={creatingMother}>
+                {creatingMother ? 'Registering...' : 'Save & Register'}
+              </button>
+            </>
+          }
+        >
+          <div className="form-group">
+            <label>Mother Full Name *</label>
+            <input
+              value={newMotherForm.name || ''}
+              className={newMotherErrors.name ? 'input-error' : ''}
+              onChange={(e) => { setNewMotherForm((p) => ({ ...p, name: e.target.value })); setNewMotherErrors((p) => ({ ...p, name: '' })); }}
+              placeholder="e.g. Kasuni Jayawardena"
+            />
+            {newMotherErrors.name && <span className="field-error">{newMotherErrors.name}</span>}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Email Address *</label>
+              <input
+                type="email"
+                value={newMotherForm.email || ''}
+                className={newMotherErrors.email ? 'input-error' : ''}
+                onChange={(e) => { setNewMotherForm((p) => ({ ...p, email: e.target.value })); setNewMotherErrors((p) => ({ ...p, email: '' })); }}
+                placeholder="e.g. kasuni@gmail.com"
+              />
+              {newMotherErrors.email && <span className="field-error">{newMotherErrors.email}</span>}
+            </div>
+            <div className="form-group">
+              <label>Contact Phone *</label>
+              <input
+                value={newMotherForm.phone || ''}
+                className={newMotherErrors.phone ? 'input-error' : ''}
+                onChange={(e) => { setNewMotherForm((p) => ({ ...p, phone: e.target.value })); setNewMotherErrors((p) => ({ ...p, phone: '' })); }}
+                placeholder="07xxxxxxxx"
+              />
+              {newMotherErrors.phone && <span className="field-error">{newMotherErrors.phone}</span>}
+            </div>
+          </div>
+          <div className="form-group">
+            <label>Residential Address</label>
+            <input
+              value={newMotherForm.address || ''}
+              onChange={(e) => setNewMotherForm((p) => ({ ...p, address: e.target.value }))}
+              placeholder="No, Street, City"
+            />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Date of Birth</label>
+              <input
+                type="date"
+                value={newMotherForm.dateOfBirth || ''}
+                className={newMotherErrors.dateOfBirth ? 'input-error' : ''}
+                onChange={(e) => { setNewMotherForm((p) => ({ ...p, dateOfBirth: e.target.value })); setNewMotherErrors((p) => ({ ...p, dateOfBirth: '' })); }}
+              />
+              {newMotherErrors.dateOfBirth && <span className="field-error">{newMotherErrors.dateOfBirth}</span>}
+            </div>
+            <div className="form-group">
+              <label>NIC Number</label>
+              <input
+                value={newMotherForm.nic || ''}
+                className={newMotherErrors.nic ? 'input-error' : ''}
+                onChange={(e) => { setNewMotherForm((p) => ({ ...p, nic: e.target.value })); setNewMotherErrors((p) => ({ ...p, nic: '' })); }}
+                placeholder="e.g. 199612345678"
+              />
+              {newMotherErrors.nic && <span className="field-error">{newMotherErrors.nic}</span>}
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Blood Group</label>
+              <select
+                value={newMotherForm.bloodGroup || ''}
+                onChange={(e) => setNewMotherForm((p) => ({ ...p, bloodGroup: e.target.value }))}
+              >
+                <option value="">Select blood group...</option>
+                <option value="O+">O+</option>
+                <option value="O-">O-</option>
+                <option value="A+">A+</option>
+                <option value="A-">A-</option>
+                <option value="B+">B+</option>
+                <option value="B-">B-</option>
+                <option value="AB+">AB+</option>
+                <option value="AB-">AB-</option>
+              </select>
+            </div>
+            <div className="form-group">
+              <label>Current Gestational Week</label>
+              <input
+                type="number"
+                min="1"
+                max="42"
+                value={newMotherForm.currentWeek || ''}
+                className={newMotherErrors.currentWeek ? 'input-error' : ''}
+                onChange={(e) => { setNewMotherForm((p) => ({ ...p, currentWeek: e.target.value })); setNewMotherErrors((p) => ({ ...p, currentWeek: '' })); }}
+                placeholder="e.g. 24"
+              />
+              {newMotherErrors.currentWeek && <span className="field-error">{newMotherErrors.currentWeek}</span>}
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Estimated Due Date</label>
+              <input
+                type="date"
+                value={newMotherForm.dueDate || ''}
+                onChange={(e) => setNewMotherForm((p) => ({ ...p, dueDate: e.target.value }))}
+              />
+            </div>
+            <div className="form-group">
+              <label>Risk Classification</label>
+              <select
+                value={newMotherForm.pregnancyStatus || 'Active'}
+                onChange={(e) => setNewMotherForm((p) => ({ ...p, pregnancyStatus: e.target.value }))}
+              >
+                <option value="Active">Normal / Active</option>
+                <option value="High Risk">High Risk (Requires Monitoring)</option>
+              </select>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Generated Mother Credentials Modal */}
+      {createdMotherCreds && (
+        <Modal
+          title="Mother Account Created"
+          onClose={() => setCreatedMotherCreds(null)}
+          footer={
+            <>
+              <button
+                className="btn-secondary"
+                onClick={() => {
+                  navigator.clipboard?.writeText(createdMotherCreds.tempPassword);
+                  toast.success('Copied', 'Temporary password copied to clipboard.');
+                }}
+              >
+                Copy Password
+              </button>
+              <button className="btn-primary" onClick={() => setCreatedMotherCreds(null)}>
+                Done
+              </button>
+            </>
+          }
+        >
+          <p style={{ marginBottom: '1rem', color: 'var(--text-secondary)' }}>
+            Please share these login credentials with <strong>{createdMotherCreds.name}</strong>. This temporary password is only shown once.
+          </p>
+          <div className="form-group">
+            <label>Email</label>
+            <input value={createdMotherCreds.email || ''} readOnly />
+          </div>
+          <div className="form-group">
+            <label>Temporary Password</label>
+            <input
+              value={createdMotherCreds.tempPassword}
+              readOnly
+              style={{ fontFamily: 'monospace', fontWeight: 700, letterSpacing: '0.05em' }}
+            />
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <ToastProvider>
+        <AppContent />
+      </ToastProvider>
+    </ErrorBoundary>
+  );
+}
