@@ -588,3 +588,596 @@ public class MotherDashboardActivity extends AppCompatActivity {
                     "Pregnancy record not found.",
                     Toast.LENGTH_SHORT
             ).show();
+
+            return;
+        }
+
+        double newAmount = currentWaterLiters + 0.25;
+
+        if (newAmount > 3.5) {
+
+            Toast.makeText(
+                    this,
+                    "Daily water tracker limit reached.",
+                    Toast.LENGTH_SHORT
+            ).show();
+
+            return;
+        }
+
+        waterUpdating = true;
+        btnWaterIntake.setEnabled(false);
+
+        RetrofitClient.getApiService()
+                .updateWaterIntake(pregnancyId, newAmount)
+                .enqueue(new Callback<ResponseBody>() {
+
+                    @Override
+                    public void onResponse(
+                            Call<ResponseBody> call,
+                            Response<ResponseBody> response
+                    ) {
+
+                        waterUpdating = false;
+                        btnWaterIntake.setEnabled(true);
+
+                        if (response.isSuccessful()) {
+
+                            currentWaterLiters = newAmount;
+
+                            updateWaterText();
+
+                            Toast.makeText(
+                                    MotherDashboardActivity.this,
+                                    "250ml water saved successfully.",
+                                    Toast.LENGTH_SHORT
+                            ).show();
+
+                        } else {
+
+                            Toast.makeText(
+                                    MotherDashboardActivity.this,
+                                    "Water intake could not be saved.",
+                                    Toast.LENGTH_SHORT
+                            ).show();
+                        }
+                    }
+
+                    @Override
+                    public void onFailure(
+                            Call<ResponseBody> call,
+                            Throwable t
+                    ) {
+
+                        waterUpdating = false;
+                        btnWaterIntake.setEnabled(true);
+
+                        Toast.makeText(
+                                MotherDashboardActivity.this,
+                                "Connection error. Water not saved.",
+                                Toast.LENGTH_SHORT
+                        ).show();
+                    }
+                });
+    }
+
+
+    // -----------------------------------------
+    // HELPER METHODS
+    // -----------------------------------------
+
+    private String getStringValue(
+            Map<String, Object> data,
+            String key
+    ) {
+
+        Object value = data.get(key);
+
+        if (value == null) {
+            return null;
+        }
+
+        String result = String.valueOf(value);
+
+        if (result.trim().isEmpty()
+                || result.equalsIgnoreCase("null")) {
+            return null;
+        }
+
+        return result;
+    }
+
+
+    private String formatDate(String date) {
+
+        try {
+
+            SimpleDateFormat input =
+                    new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
+
+            SimpleDateFormat output =
+                    new SimpleDateFormat("dd MMM yyyy", Locale.getDefault());
+
+            Date parsed = input.parse(date);
+
+            if (parsed != null) {
+                return output.format(parsed);
+            }
+
+        } catch (Exception ignored) {
+        }
+
+        return date;
+    }
+
+    private String formatTime(String time) {
+        if (time == null || time.trim().isEmpty()) {
+            return "";
+        }
+        String trimmed = time.trim();
+        try {
+            SimpleDateFormat input = new SimpleDateFormat("HH:mm", Locale.US);
+            SimpleDateFormat output = new SimpleDateFormat("hh:mm a", Locale.getDefault());
+            Date parsed = input.parse(trimmed);
+            if (parsed != null) {
+                return output.format(parsed);
+            }
+        } catch (Exception ignored) {
+        }
+        return trimmed;
+    }
+
+    private void bindNextAppointment(int id, Map<String, Object> body) {
+        Object hasNextObj = body.get("hasNextAppointment");
+        if (hasNextObj instanceof Boolean) {
+            if ((Boolean) hasNextObj) {
+                String doctor = getStringValue(body, "nextAppointmentDoctor");
+                String date = getStringValue(body, "nextAppointmentDate");
+                String time = getStringValue(body, "nextAppointmentTime");
+                String status = getStringValue(body, "nextAppointmentStatus");
+                String type = getStringValue(body, "nextAppointmentType");
+
+                nextAppointmentType = type != null ? type : "DOCTOR";
+                txtDoctorName.setText(doctor != null ? doctor : "Upcoming Appointment");
+
+                String formattedDate = date != null ? formatDate(date) : "";
+                String formattedTime = time != null ? formatTime(time) : "";
+                StringBuilder details = new StringBuilder();
+                if (!formattedDate.isEmpty()) {
+                    details.append(formattedDate);
+                }
+                if (!formattedTime.isEmpty()) {
+                    if (details.length() > 0) details.append(" • ");
+                    details.append(formattedTime);
+                }
+                if (status != null && !status.isEmpty()) {
+                    if (details.length() > 0) details.append(" • ");
+                    details.append(status);
+                }
+                txtAppointmentDate.setText(details.length() > 0
+                        ? details.toString()
+                        : "Tap to view details");
+            } else {
+                nextAppointmentType = "";
+                txtDoctorName.setText("No upcoming appointments");
+                txtAppointmentDate.setText("Tap to schedule a doctor appointment");
+            }
+            return;
+        }
+        // Fallback when dashboard response does not include nextAppointment fields
+        fetchNextAppointmentFallback(id);
+    }
+
+    private void fetchNextAppointmentFallback(int id) {
+        RetrofitClient.getApiService().getAppointments(id).enqueue(new Callback<List<Appointment>>() {
+            @Override
+            public void onResponse(Call<List<Appointment>> call, Response<List<Appointment>> response) {
+                if (!response.isSuccessful() || response.body() == null || response.body().isEmpty()) {
+                    nextAppointmentType = "";
+                    txtDoctorName.setText("No upcoming appointments");
+                    txtAppointmentDate.setText("Tap to schedule a doctor appointment");
+                    return;
+                }
+                String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+                Appointment earliest = null;
+                for (Appointment a : response.body()) {
+                    if (a == null || a.getAppointmentDate() == null) continue;
+                    String st = a.getStatus();
+                    if ("Cancelled".equalsIgnoreCase(st) || "Completed".equalsIgnoreCase(st)) continue;
+                    if (a.getAppointmentDate().compareTo(today) < 0) continue;
+                    if (earliest == null || a.getAppointmentDate().compareTo(earliest.getAppointmentDate()) < 0) {
+                        earliest = a;
+                    }
+                }
+                if (earliest == null) {
+                    nextAppointmentType = "";
+                    txtDoctorName.setText("No upcoming appointments");
+                    txtAppointmentDate.setText("Tap to schedule a doctor appointment");
+                    return;
+                }
+                nextAppointmentType = "DOCTOR";
+                txtDoctorName.setText(earliest.getDoctorName());
+                String formattedDate = formatDate(earliest.getAppointmentDate());
+                String formattedTime = formatTime(earliest.getAppointmentTime());
+                String status = earliest.getStatus();
+                txtAppointmentDate.setText(formattedDate
+                        + (!formattedTime.isEmpty() ? " • " + formattedTime : "")
+                        + (!status.isEmpty() ? " • " + status : ""));
+            }
+
+            @Override
+            public void onFailure(Call<List<Appointment>> call, Throwable t) {
+                nextAppointmentType = "";
+                txtDoctorName.setText("No upcoming appointments");
+                txtAppointmentDate.setText("Tap to manage appointments");
+            }
+        });
+    }
+
+
+    // -----------------------------------------
+    // TRACKER LISTENERS
+    // -----------------------------------------
+
+    private void setupTrackerListeners() {
+
+        // Water
+        btnWaterIntake.setOnClickListener(v -> addWaterIntake());
+
+        // Kick Counter
+        btnKickCounter.setOnClickListener(v -> {
+
+            Intent intent = new Intent(
+                    this,
+                    KickCounterActivity.class
+            );
+
+            intent.putExtra("user_id", userId);
+
+            startActivity(intent);
+        });
+
+        // Blood Pressure
+        bloodPressureCard.setOnClickListener(v -> {
+
+            Intent intent = new Intent(
+                    this,
+                    HealthRecordsActivity.class
+            );
+
+            intent.putExtra("user_id", userId);
+            intent.putExtra("mother_id", motherId);
+            intent.putExtra("pregnancy_id", pregnancyId);
+
+            startActivity(intent);
+        });
+
+        // Weight
+        weightCard.setOnClickListener(v -> {
+
+            Intent intent = new Intent(
+                    this,
+                    HealthRecordsActivity.class
+            );
+
+            intent.putExtra("user_id", userId);
+            intent.putExtra("mother_id", motherId);
+            intent.putExtra("pregnancy_id", pregnancyId);
+
+            startActivity(intent);
+        });
+
+        // Blood Sugar
+        btnBloodSugar.setOnClickListener(v -> {
+
+            Intent intent = new Intent(
+                    this,
+                    HealthRecordsActivity.class
+            );
+
+            intent.putExtra("user_id", userId);
+            intent.putExtra("mother_id", motherId);
+            intent.putExtra("pregnancy_id", pregnancyId);
+
+            startActivity(intent);
+        });
+
+        // Appointment
+        appointmentCard.setOnClickListener(v -> {
+            Class<?> targetActivity = "HOME_VISIT".equalsIgnoreCase(nextAppointmentType)
+                    ? AssignedMidwifeActivity.class
+                    : AppointmentsActivity.class;
+            Intent intent = new Intent(this, targetActivity);
+            intent.putExtra("user_id", userId);
+            intent.putExtra("mother_id", motherId);
+            startActivity(intent);
+        });
+
+        btnReminders.setOnClickListener(v -> {
+
+            Intent intent = new Intent(
+                    MotherDashboardActivity.this,
+                    ReminderActivity.class
+            );
+
+            intent.putExtra("mother_id", motherId);
+
+            startActivity(intent);
+        });
+
+        // Baby Growth
+        txtWeeks.setOnClickListener(v -> openBabyGrowth());
+        txtBabySize.setOnClickListener(v -> openBabyGrowth());
+    }
+
+
+    // -----------------------------------------
+    // BABY GROWTH
+    // -----------------------------------------
+
+    private void openBabyGrowth() {
+
+        if (pregnancyId <= 0) {
+
+            Toast.makeText(
+                    this,
+                    "Pregnancy record not found.",
+                    Toast.LENGTH_SHORT
+            ).show();
+
+            return;
+        }
+
+        Intent intent = new Intent(
+                this,
+                BabyGrowthActivity.class
+        );
+
+        intent.putExtra("pregnancy_id", pregnancyId);
+        intent.putExtra("user_id", userId);
+        intent.putExtra("mother_id", motherId);
+
+        startActivity(intent);
+    }
+
+
+    // -----------------------------------------
+    // SERVICE LISTENERS
+    // -----------------------------------------
+
+    private void setupServiceListeners() {
+
+        // Medication
+        btnMedication.setOnClickListener(v ->
+                openActivity(MedicationActivity.class));
+
+        // Vaccination
+        btnVaccination.setOnClickListener(v -> {
+
+            Intent intent = new Intent(
+                    MotherDashboardActivity.this,
+                    VaccinationsActivity.class
+            );
+
+            intent.putExtra("mother_id", motherId);
+
+            startActivity(intent);
+        });
+
+        //Near by hospitals
+
+        btnNearbyHospitals.setOnClickListener(v -> {
+            Intent intent = new Intent(
+                    MotherDashboardActivity.this,
+                    HospitalListActivity.class
+            );
+            startActivity(intent);
+        });
+
+        // Reports
+        btnReports.setOnClickListener(v ->
+                openActivity(MedicalReportsActivity.class));
+
+        // Report Symptoms
+        if (btnReportSymptoms != null) {
+            btnReportSymptoms.setOnClickListener(v ->
+                    openActivity(ReportSymptomsActivity.class));
+        }
+
+        // Assigned Midwife
+        if (btnAssignedMidwife != null) {
+            btnAssignedMidwife.setOnClickListener(v ->
+                    openActivity(AssignedMidwifeActivity.class));
+        }
+
+        // Nutrition Guide
+        nutritionGuide.setOnClickListener(v -> {
+
+            Intent intent = new Intent(
+                    this,
+                    PregnancyGuideActivity.class
+            );
+
+            intent.putExtra("guide_type", "nutrition");
+
+            startActivity(intent);
+        });
+
+        // Exercise Guide
+        exerciseGuide.setOnClickListener(v -> {
+
+            Intent intent = new Intent(
+                    this,
+                    PregnancyGuideActivity.class
+            );
+
+            intent.putExtra("guide_type", "exercise");
+
+            startActivity(intent);
+        });
+
+        // Feedback
+        btnFeedback.setOnClickListener(v ->
+                openActivity(FeedbackActivity.class));
+
+        // Delivery Info
+        btnDeliveryInfo.setOnClickListener(v ->
+                openActivity(DeliveryInfoActivity.class));
+
+        // Emergency
+        btnEmergency.setOnClickListener(v -> {
+
+            try {
+
+                Intent dialIntent = new Intent(
+                        Intent.ACTION_DIAL,
+                        Uri.parse("tel:1990")
+                );
+
+                startActivity(dialIntent);
+
+            } catch (Exception e) {
+
+                Toast.makeText(
+                        this,
+                        "Emergency: Dial 1990 Suwa Seriya",
+                        Toast.LENGTH_LONG
+                ).show();
+            }
+        });
+
+        // Notifications
+        btnNotification.setOnClickListener(v -> {
+
+            Intent intent = new Intent(
+                    MotherDashboardActivity.this,
+                    NotificationsActivity.class
+            );
+
+            intent.putExtra("mother_id", motherId);
+
+            startActivity(intent);
+        });
+    }
+
+
+    // -----------------------------------------
+    // COMMON ACTIVITY OPENER
+    // -----------------------------------------
+
+    private void openActivity(Class<?> activityClass) {
+
+        Intent intent = new Intent(this, activityClass);
+
+        intent.putExtra("user_id", userId);
+        intent.putExtra("mother_id", motherId);
+        intent.putExtra("pregnancy_id", pregnancyId);
+
+        startActivity(intent);
+    }
+
+
+    // -----------------------------------------
+    // BOTTOM NAVIGATION
+    // -----------------------------------------
+
+    private void setupNavigationListeners() {
+
+        navHome.setOnClickListener(v -> {
+            // Already on Home
+        });
+
+        navAppointments.setOnClickListener(v ->
+                openActivity(AppointmentsActivity.class));
+
+        navHealth.setOnClickListener(v ->
+                openActivity(HealthRecordsActivity.class));
+
+        navProfile.setOnClickListener(v -> {
+
+            Intent intent = new Intent(
+                    this,
+                    MotherProfileActivity.class
+            );
+
+            intent.putExtra("user_id", userId);
+            intent.putExtra("mother_id", motherId);
+            intent.putExtra("name", txtMotherName.getText().toString());
+
+            startActivity(intent);
+        });
+    }
+
+
+    // -----------------------------------------
+    // ON RESUME / ON PAUSE
+    // -----------------------------------------
+
+    @Override
+    protected void onResume() {
+
+        super.onResume();
+
+        if (isRedirectingToLogin) {
+            return;
+        }
+        SessionManager.SessionState sessionState = SessionManager.getSessionState();
+        if (sessionState != SessionManager.SessionState.VALID_MOTHER) {
+            redirectToLogin(sessionState == SessionManager.SessionState.EXPIRED
+                    ? "Session expired. Please sign in again."
+                    : "Mother authentication required. Please sign in.");
+            return;
+        }
+
+        if (motherId > 0) {
+            long now = System.currentTimeMillis();
+            if ((now - lastDashboardFetchAtMs) >= RESUME_REFRESH_MIN_INTERVAL_MS) {
+                fetchMotherDashboard(motherId, false);
+            }
+            ReminderScheduler.syncAllRemindersIfNeeded(this, motherId);
+            dashboardRefreshHandler.removeCallbacks(dashboardRefreshRunnable);
+            dashboardRefreshHandler.postDelayed(dashboardRefreshRunnable, DASHBOARD_REFRESH_INTERVAL_MS);
+        }
+
+        if (txtKickCount != null) {
+
+            int activeUserId = userId > 0
+                    ? userId
+                    : SessionManager.getUserId();
+
+            if (activeUserId > 0) {
+
+                txtKickCount.setText(
+                        KickCounterActivity.getTodayCount(
+                                this,
+                                activeUserId
+                        ) + " Kicks"
+                );
+            }
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        dashboardRefreshHandler.removeCallbacks(dashboardRefreshRunnable);
+    }
+
+    private void redirectToLogin(String message) {
+        if (isRedirectingToLogin) {
+            return;
+        }
+        isRedirectingToLogin = true;
+        dashboardRefreshHandler.removeCallbacks(dashboardRefreshRunnable);
+        SessionManager.clear();
+        Toast.makeText(
+                MotherDashboardActivity.this,
+                message,
+                Toast.LENGTH_LONG
+        ).show();
+        Intent login = new Intent(MotherDashboardActivity.this, LoginActivity.class);
+        login.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(login);
+        finish();
+    }
+}
