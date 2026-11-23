@@ -538,3 +538,542 @@ public class HealthRecordsActivity extends AppCompatActivity {
                                         String.valueOf(
                                                 latest.getBloodSugar()
                                         )
+                                );
+                            }
+
+                            if (latest.getWaterIntake() != null) {
+
+                                edtWaterIntake.setText(
+                                        String.valueOf(
+                                                latest.getWaterIntake()
+                                        )
+                                );
+                            }
+
+                            restoreNotes(latest.getNotes());
+
+                        } else if (!response.isSuccessful()) {
+
+                            Toast.makeText(
+                                    HealthRecordsActivity.this,
+                                    "Could not load health records. Code: "
+                                            + response.code(),
+                                    Toast.LENGTH_LONG
+                            ).show();
+                        }
+
+                        btnUpdateHealthRecord.setEnabled(
+                                selectedPregnancyId > 0
+                        );
+                    }
+
+                    @Override
+                    public void onFailure(
+                            Call<List<HealthRecord>> call,
+                            Throwable t) {
+
+                        isLoadingRecord = false;
+
+                        btnUpdateHealthRecord.setEnabled(
+                                selectedPregnancyId > 0
+                        );
+
+                        Toast.makeText(
+                                HealthRecordsActivity.this,
+                                "Failed to load health records: "
+                                        + t.getMessage(),
+                                Toast.LENGTH_LONG
+                        ).show();
+                    }
+                });
+    }
+
+    // ------------------------------------------------
+    // RESTORE NOTES
+    // ------------------------------------------------
+
+    private void restoreNotes(String notes) {
+
+        if (notes == null || notes.trim().isEmpty()) {
+            return;
+        }
+
+        String value =
+                notes.toLowerCase(Locale.ROOT);
+
+        if (value.contains("tt1 given")) {
+            chkTT1.setChecked(true);
+        }
+
+        if (value.contains("tt2 given")) {
+            chkTT2.setChecked(true);
+        }
+
+        if (value.contains("ultrasound scan done")) {
+            chkUSScan.setChecked(true);
+        }
+
+        try {
+
+            int start = value.indexOf("hb:");
+
+            if (start >= 0) {
+
+                int end = value.indexOf("g/dl", start);
+
+                if (end > start) {
+
+                    String hb =
+                            notes.substring(
+                                    start + 3,
+                                    end
+                            ).trim();
+
+                    edtHB.setText(hb);
+                }
+            }
+
+        } catch (Exception ignored) {
+            // Ignore malformed notes.
+        }
+    }
+
+    // ------------------------------------------------
+    // MAP HELPERS
+    // ------------------------------------------------
+
+    private String getMapString(
+            Map<String, Object> map,
+            String key) {
+
+        Object value = map.get(key);
+
+        return value != null
+                ? String.valueOf(value)
+                : "";
+    }
+
+    private int getMapInt(
+            Map<String, Object> map,
+            String key) {
+
+        Object value = map.get(key);
+
+        if (value instanceof Number) {
+
+            return ((Number) value).intValue();
+        }
+
+        if (value != null) {
+
+            try {
+
+                return Integer.parseInt(
+                        String.valueOf(value)
+                );
+
+            } catch (NumberFormatException e) {
+
+                return -1;
+            }
+        }
+
+        return -1;
+    }
+
+    // ------------------------------------------------
+    // SAVE HEALTH RECORD
+    // ------------------------------------------------
+
+    private void saveHealthRecordToDatabase() {
+
+        if (isSaving) {
+            return;
+        }
+
+        if (selectedPregnancyId <= 0
+                || selectedMotherId <= 0) {
+
+            Toast.makeText(
+                    this,
+                    "Please select a valid mother and pregnancy.",
+                    Toast.LENGTH_LONG
+            ).show();
+
+            return;
+        }
+
+        if (isLoadingRecord) {
+
+            Toast.makeText(
+                    this,
+                    "Please wait until health records are loaded.",
+                    Toast.LENGTH_SHORT
+            ).show();
+
+            return;
+        }
+
+        if (!isMother && !mothersLoaded) {
+
+            Toast.makeText(
+                    this,
+                    "Please wait until assigned mothers are loaded.",
+                    Toast.LENGTH_SHORT
+            ).show();
+
+            return;
+        }
+
+        String weeksStr =
+                edtWeeks.getText().toString().trim();
+
+        String bpStr =
+                edtBP.getText().toString().trim();
+
+        String weightStr =
+                edtWeight.getText().toString().trim();
+
+        String hbStr =
+                edtHB.getText().toString().trim();
+
+        String sugarStr =
+                edtSugar.getText().toString().trim();
+
+        String waterStr =
+                edtWaterIntake.getText().toString().trim();
+
+        // Only Midwife updates pregnancy week.
+        int currentWeek = -1;
+
+        if (!isMother) {
+
+            if (weeksStr.isEmpty()) {
+
+                edtWeeks.setError("Enter pregnancy week");
+
+                edtWeeks.requestFocus();
+
+                return;
+            }
+
+            try {
+
+                currentWeek =
+                        Integer.parseInt(weeksStr);
+
+                if (currentWeek < 1
+                        || currentWeek > 45) {
+
+                    edtWeeks.setError(
+                            "Enter a valid pregnancy week"
+                    );
+
+                    edtWeeks.requestFocus();
+
+                    return;
+                }
+
+            } catch (NumberFormatException e) {
+
+                edtWeeks.setError(
+                        "Invalid pregnancy week"
+                );
+
+                edtWeeks.requestFocus();
+
+                return;
+            }
+        }
+
+        double weight = 0;
+        double sugar = 0;
+        double water;
+
+        try {
+
+            if (!weightStr.isEmpty()) {
+
+                weight = Double.parseDouble(weightStr);
+
+                if (weight <= 0 || weight > 300) {
+
+                    edtWeight.setError(
+                            "Enter a valid weight"
+                    );
+
+                    edtWeight.requestFocus();
+
+                    return;
+                }
+            }
+
+            if (!sugarStr.isEmpty()) {
+
+                sugar = Double.parseDouble(sugarStr);
+
+                if (sugar <= 0) {
+
+                    edtSugar.setError(
+                            "Enter a valid blood sugar value"
+                    );
+
+                    edtSugar.requestFocus();
+
+                    return;
+                }
+            }
+
+            if (waterStr.isEmpty()) {
+
+                edtWaterIntake.setError(
+                        "Enter daily water intake in litres"
+                );
+
+                edtWaterIntake.requestFocus();
+
+                return;
+            }
+
+            water = Double.parseDouble(waterStr);
+
+            if (water <= 0 || water > 10) {
+
+                edtWaterIntake.setError(
+                        "Enter a valid amount in litres"
+                );
+
+                edtWaterIntake.requestFocus();
+
+                return;
+            }
+
+        } catch (NumberFormatException e) {
+
+            Toast.makeText(
+                    this,
+                    "Please enter valid numeric values.",
+                    Toast.LENGTH_SHORT
+            ).show();
+
+            return;
+        }
+
+        // Determine pregnancy status.
+        String status = "Active";
+
+        if (!isMother) {
+
+            int position =
+                    spinnerPatientRecord.getSelectedItemPosition();
+
+            if (position >= 0
+                    && position < motherList.size()) {
+
+                String pregnancyStatus =
+                        getMapString(
+                                motherList.get(position),
+                                "status"
+                        );
+
+                if (pregnancyStatus.toUpperCase(Locale.ROOT)
+                        .contains("HIGH")) {
+
+                    status = "High Risk";
+                }
+            }
+        }
+
+        // Build request body.
+        Map<String, Object> recordBody =
+                new HashMap<>();
+
+        if (!weightStr.isEmpty()) {
+            recordBody.put("weight", weight);
+        }
+
+        if (!bpStr.isEmpty()) {
+            recordBody.put("bloodPressure", bpStr);
+        }
+
+        if (!sugarStr.isEmpty()) {
+            recordBody.put("bloodSugar", sugar);
+        }
+
+        recordBody.put("waterIntake", water);
+
+        // Save Hb and checklist information in notes.
+        StringBuilder notes =
+                new StringBuilder();
+
+        if (!hbStr.isEmpty()) {
+
+            notes.append("Hb: ")
+                    .append(hbStr)
+                    .append(" g/dL; ");
+        }
+
+        if (chkTT1.isChecked()) {
+            notes.append("TT1 Given; ");
+        }
+
+        if (chkTT2.isChecked()) {
+            notes.append("TT2 Given; ");
+        }
+
+        if (chkUSScan.isChecked()) {
+            notes.append("Ultrasound Scan Done; ");
+        }
+
+        recordBody.put(
+                "notes",
+                notes.toString().trim()
+        );
+
+        final int weekToSave = currentWeek;
+
+        final String statusToSave = status;
+
+        isSaving = true;
+
+        btnUpdateHealthRecord.setEnabled(false);
+
+        RetrofitClient.getApiService()
+                .addHealthRecord(
+                        selectedPregnancyId,
+                        recordBody
+                )
+                .enqueue(new Callback<ResponseBody>() {
+
+                    @Override
+                    public void onResponse(
+                            Call<ResponseBody> call,
+                            Response<ResponseBody> response) {
+
+                        if (!response.isSuccessful()) {
+
+                            isSaving = false;
+
+                            btnUpdateHealthRecord.setEnabled(true);
+
+                            Toast.makeText(
+                                    HealthRecordsActivity.this,
+                                    "Failed to save health record. Code: "
+                                            + response.code(),
+                                    Toast.LENGTH_LONG
+                            ).show();
+
+                            return;
+                        }
+
+                        // Mother saves own health record.
+                        if (isMother) {
+
+                            isSaving = false;
+
+                            Toast.makeText(
+                                    HealthRecordsActivity.this,
+                                    "Your health record was saved successfully.",
+                                    Toast.LENGTH_LONG
+                            ).show();
+
+                            finish();
+
+                        } else {
+
+                            // Midwife updates pregnancy progress.
+                            updatePregnancyProgress(
+                                    selectedPregnancyId,
+                                    weekToSave,
+                                    statusToSave,
+                                    selectedMotherName
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onFailure(
+                            Call<ResponseBody> call,
+                            Throwable t) {
+
+                        isSaving = false;
+
+                        btnUpdateHealthRecord.setEnabled(true);
+
+                        ConnectionErrorDialog.show(
+                                HealthRecordsActivity.this,
+                                t.getMessage(),
+                                () -> saveHealthRecordToDatabase()
+                        );
+                    }
+                });
+    }
+
+    // ------------------------------------------------
+    // MIDWIFE: UPDATE PREGNANCY PROGRESS
+    // ------------------------------------------------
+
+    private void updatePregnancyProgress(
+            int pregnancyId,
+            int currentWeek,
+            String status,
+            String motherName) {
+
+        RetrofitClient.getApiService()
+                .updatePregnancy(
+                        pregnancyId,
+                        currentWeek,
+                        status
+                )
+                .enqueue(new Callback<ResponseBody>() {
+
+                    @Override
+                    public void onResponse(
+                            Call<ResponseBody> call,
+                            Response<ResponseBody> response) {
+
+                        isSaving = false;
+
+                        btnUpdateHealthRecord.setEnabled(true);
+
+                        if (response.isSuccessful()) {
+
+                            Toast.makeText(
+                                    HealthRecordsActivity.this,
+                                    "Health record successfully saved for "
+                                            + motherName,
+                                    Toast.LENGTH_LONG
+                            ).show();
+
+                            finish();
+
+                        } else {
+
+                            Toast.makeText(
+                                    HealthRecordsActivity.this,
+                                    "Health record saved, but pregnancy update failed. Code: "
+                                            + response.code(),
+                                    Toast.LENGTH_LONG
+                            ).show();
+                        }
+                    }
+
+                    @Override
+                    public void onFailure(
+                            Call<ResponseBody> call,
+                            Throwable t) {
+
+                        isSaving = false;
+
+                        btnUpdateHealthRecord.setEnabled(true);
+
+                        Toast.makeText(
+                                HealthRecordsActivity.this,
+                                "Health record saved, but pregnancy update failed: "
+                                        + t.getMessage(),
+                                Toast.LENGTH_LONG
+                        ).show();
+                    }
+                });
+    }
+}
