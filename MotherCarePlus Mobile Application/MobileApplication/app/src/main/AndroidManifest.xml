@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <application
+        android:name=".MyApplication"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.MotherCare"
+        android:usesCleartextTraffic="true">
+        <activity
+            android:name=".pregnantmother.ReminderActivity"
+            android:exported="false" />
+
+        <receiver
+            android:name=".pregnantmother.MedicineReminderReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
+            android:name=".pregnantmother.CareNotificationReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <activity
+            android:name=".pregnantmother.HospitalListActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.EditMotherProfileActivity"
+            android:exported="false" />
+        <activity
+            android:name=".midwife.EditMidwifeContactActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.DueDateCalculatorActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.PregnancyTrackerActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.KickCounterActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.MotherProfileActivity"
+            android:exported="false" />
+        <activity
+            android:name=".CropProfilePhotoActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.PregnancyGuideActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.AppointmentsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.VaccinationsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.MedicationActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.MedicalReportsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.UploadMedicalReportActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.ReportSymptomsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.AssignedMidwifeActivity"
+            android:exported="false" />
+        <activity
+            android:name=".midwife.MidwifeSymptomsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".midwife.MotherDetailActivity"
+            android:exported="false" />
+        <activity
+            android:name=".midwife.PregnancyProgressActivity"
+            android:exported="false" />
+        <activity
+            android:name=".midwife.MidwifeHealthRecordsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".midwife.MidwifeDeliveriesActivity"
+            android:exported="false" />
+        <activity
+            android:name=".midwife.MidwifeNotificationsActivity"
+            android:exported="false" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+        <activity
+            android:name=".pregnantmother.BabyGrowthActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.NotificationsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".midwife.PatientsListActivity"
+            android:exported="false" />
+        <activity
+            android:name=".midwife.ScheduleVisitActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.HealthRecordsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".midwife.MidwifeProfileActivity"
+            android:exported="false" />
+        <activity
+            android:name=".midwife.MotherRegistrationActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.MotherDashboardActivity"
+            android:exported="false" />
+        <activity
+            android:name=".midwife.MidwifeDashboardActivity"
+            android:exported="false" />
+        <activity
+            android:name=".SignupActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MotherCare.Login"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".LoginActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MotherCare.Login"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ForgotPasswordActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MotherCare.Login"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".pregnantmother.FeedbackActivity"
+            android:exported="false" />
+        <activity
+            android:name=".HealthAdviceActivity"
+            android:exported="false" />
+        <activity
+            android:name=".pregnantmother.DeliveryInfoActivity"
+            android:exported="false" />
+        <activity
+            android:name=".GetStartedActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MotherCare.GetStarted">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
